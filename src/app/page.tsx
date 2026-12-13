@@ -35,12 +35,20 @@ export default function Home() {
         ))}
       </section>
 
-      <footer className="flex flex-wrap items-center gap-4 text-sm text-zinc-500">
-        <span>Phase 1: foundation. Login and booking arrive in the next phases.</span>
-        <Link href="/api/health" className="font-medium text-emerald-700 underline">
-          API health
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href="/register"
+          className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
+        >
+          Get started
         </Link>
-      </footer>
+        <Link
+          href="/login"
+          className="rounded-xl border border-zinc-300 bg-white px-5 py-3 text-sm font-semibold text-zinc-900 hover:bg-zinc-50"
+        >
+          Log in
+        </Link>
+      </div>
     </main>
   );
 }

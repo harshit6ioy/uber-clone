@@ -44,6 +44,11 @@ npm run simulate:driver -- --email driver.car@ridex.dev   # fake moving driver
 - `params` and `searchParams` are Promises: `const { id } = await params`.
 - Route protection lives in `src/proxy.ts` (not `middleware.ts`). Lint with `eslint .` (`next lint` is gone).
 
+## Auth specifics
+- Pages read the session on the client (`useSession`) inside role layouts; protection is `src/proxy.ts` + `routeDecision()` in `src/lib/roles.ts`. API routes always call `requireUser()`/`requireRole()`, which re-read role and `isActive` from the DB.
+- `NEXTAUTH_URL` must match the URL/port you open in the browser, or client-side `signIn()` posts to the wrong origin.
+- Seeded logins (dev): `admin@ridex.dev` / `SEED_ADMIN_PASSWORD`; `rider@ridex.dev`, `driver.{bike,auto,car}@ridex.dev` / `Password@123`.
+
 ## Code conventions
 
 ### Route handlers

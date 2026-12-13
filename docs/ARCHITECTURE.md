@@ -698,6 +698,9 @@ ridex/
 │   │   ├── prisma.ts                # singleton client with adapter-pg
 │   │   ├── auth.ts                  # next-auth options
 │   │   ├── auth-guard.ts            # requireUser, requireRole
+│   │   ├── roles.ts                 # ROLE_HOME, routeDecision() used by proxy.ts
+│   │   ├── rate-limit.ts            # in-memory fixed-window limiter
+│   │   ├── api-client.ts            # apiFetch() for the browser, unwraps the envelope
 │   │   ├── api.ts                   # ok(), fail(), AppError, handle()
 │   │   ├── env.ts                   # zod-validated env
 │   │   ├── constants.ts
