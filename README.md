@@ -1,95 +1,167 @@
-# 🚖 RideX: Uber Clone (Next.js)
+# 🚖 RideX: Uber Clone as Microservices
 
-A ride-hailing app where **riders** book rides, **drivers** accept them, and the rider watches the driver arrive on a live map. Its main idea is **fair pricing**: the price is locked and signed before booking, and fare disputes are settled automatically from recorded evidence.
+A ride-hailing platform split into five backend services behind an API gateway. **Riders** book rides, **drivers** accept them, and the rider watches the driver arrive on a live map. The main idea is **fair pricing**: the price is locked and signed before booking, and fare disputes are settled automatically from recorded evidence.
 
 > Educational project. Not affiliated with Uber. Payments run in **Razorpay test mode** only.
 
 ---
 
 ## Table of Contents
-1. [Features](#1-features)
-2. [Tech Stack](#2-tech-stack)
-3. [Architecture](#3-architecture)
-4. [Ride Lifecycle](#4-ride-lifecycle)
-5. [Fair Pricing and Dispute Handling](#5-fair-pricing-and-dispute-handling)
-6. [Payments](#6-payments)
-7. [Driver Matching](#7-driver-matching)
-8. [Real-Time Tracking](#8-real-time-tracking)
-9. [Database Schema](#9-database-schema)
-10. [API Reference](#10-api-reference)
-11. [Project Structure](#11-project-structure)
-12. [API Keys: What You Need](#12-api-keys-what-you-need)
-13. [Getting Started](#13-getting-started)
-14. [Testing the Full Flow](#14-testing-the-full-flow)
-15. [Security Notes](#15-security-notes)
-16. [Known Limitations and Scaling Path](#16-known-limitations-and-scaling-path)
-17. [Interview Cheat Sheet](#17-interview-cheat-sheet)
+1. [Architecture](#1-architecture)
+2. [The Services](#2-the-services)
+3. [How Services Communicate](#3-how-services-communicate)
+4. [Data Ownership](#4-data-ownership)
+5. [Security Model](#5-security-model)
+6. [Ride Lifecycle](#6-ride-lifecycle)
+7. [Fair Pricing and Disputes](#7-fair-pricing-and-disputes)
+8. [Payments](#8-payments)
+9. [API Reference](#9-api-reference)
+10. [Project Structure](#10-project-structure)
+11. [API Keys](#11-api-keys)
+12. [Running It](#12-running-it)
+13. [Testing the Full Flow](#13-testing-the-full-flow)
+14. [Trade-offs and Known Limitations](#14-trade-offs-and-known-limitations)
+15. [Interview Cheat Sheet](#15-interview-cheat-sheet)
 
 ---
 
-## 1. Features
-
-**Rider**: sign up, search pickup and drop (Google Places), see traffic-aware prices for Bike / Auto / Car, book with a locked price, watch the driver live, share an OTP to start the trip, pay cash or online, rate the driver, report a fare problem.
-
-**Driver**: sign up with vehicle details, wait for admin approval, go online/offline, receive nearby requests, accept, mark arrived (GPS must be within 300 m of pickup), start with the rider's OTP, complete, see wallet and rating.
-
-**Admin**: approve or reject drivers.
-
-**Platform**: signed fare quotes, surge pricing with explicit rider consent, immutable event log, GPS breadcrumbs, double-entry style ledger, 20% commission, evidence-based dispute auto-resolution, AI-written fare explanations and dispute summaries (optional).
-
----
-
-## 2. Tech Stack
-
-| Layer | Tool |
-|---|---|
-| Framework | Next.js 14 (App Router) + TypeScript |
-| UI | Tailwind CSS |
-| Maps, search | Google Maps JavaScript API + Places (browser key) |
-| Routing, traffic ETA | Google **Routes API** (server key) |
-| Database | PostgreSQL + Prisma |
-| Auth | NextAuth (credentials, JWT sessions) + bcrypt |
-| Real time | Socket.IO (separate small Node server) with a polling fallback |
-| Payments | Razorpay (test mode) |
-| AI text | OpenRouter (explanations and summaries only) |
-| Validation | Zod |
-| Tests | Vitest |
-
----
-
-## 3. Architecture
+## 1. Architecture
 
 ```mermaid
 flowchart LR
-    R[Rider browser] --> N[Next.js app<br/>pages + API routes]
-    D[Driver browser] --> N
-    A[Admin browser] --> N
-    R <-->|live events| S[Socket.IO server]
-    D <-->|live events| S
-    N -->|POST /internal/emit| S
-    N --> DB[(PostgreSQL)]
-    N --> G[Google Routes API]
-    N --> P[Razorpay]
-    N --> O[OpenRouter LLM]
+    B[Browser] --> W[Web<br/>Next.js UI]
+    W -->|/api/* + JWT| G[API Gateway :4000]
+    B <-.->|websocket| RT[Realtime :4004]
+
+    G --> A[Auth service :4001]
+    G --> R[Ride service :4002]
+    G --> P[Payment service :4003]
+    G --> RT
+
+    R -->|quote consume, wallet, payment status| P
+    R -->|driver + user info| A
+    P -->|demand, ride evidence| R
+
+    A --> ADB[(authdb)]
+    R --> RDB[(ridedb)]
+    P --> PDB[(paydb)]
+
+    R & P & A -. publish .-> BUS[(Redis pub/sub)]
+    BUS -. realtime / events .-> RT
+    BUS -. ride.completed .-> P
+    BUS -. driver.status_changed .-> R
+
+    P --> GM[Google Routes API]
+    P --> RZ[Razorpay]
+    P --> OR[OpenRouter LLM]
 ```
 
-- **Monolith first.** Pricing, matching, disputes and payments are separate modules under `src/lib`, so each can become a service later.
-- **The server is the source of truth for money.** The client never sends a price, only a `quoteId`.
-- **Realtime is best effort.** The API pushes events to the socket server, and the pages also poll every 4 s, so the app still works if the socket server is down.
-
-### Why OpenRouter is not used for routing
-OpenRouter is an LLM gateway. It cannot compute a road route, and an LLM guessing a route would be wrong and unsafe for pricing. Routes, distance and traffic ETA come from the **Google Routes API**. OpenRouter is used only for language tasks: explaining a fare in two friendly sentences and summarising a dispute for an admin. If the key is missing or the call fails, the app falls back to a fixed sentence, so nothing depends on the LLM.
+- **One public door.** The browser only talks to the web app. The web server forwards `/api/*` to the **gateway**, adding the user's JWT. Backend services are not reachable from outside.
+- **Database per service.** Each service owns its tables. Services never read each other's databases, only call each other's APIs.
+- **Two ways to talk.** Synchronous REST for "I need an answer now", Redis pub/sub for "something happened".
 
 ---
 
-## 4. Ride Lifecycle
+## 2. The Services
+
+| Service | Port | Owns | Responsibilities |
+|---|---|---|---|
+| **gateway** | 4000 | nothing | Verifies the JWT, strips spoofed headers, rate limits, routes requests by URL prefix |
+| **auth** | 4001 | `authdb`: users, driver profiles | Register, login (issues the JWT), driver approval, user/driver lookups |
+| **ride** | 4002 | `ridedb`: rides, events, GPS breadcrumbs, ratings, driver presence | Booking, matching, ride state machine, driver location, ride history, no-driver timeout |
+| **payment** | 4003 | `paydb`: pricing rules, quotes, payments, ledger, disputes | Signed fare quotes (Google Routes), Razorpay, settlement and commission, dispute auto-resolution |
+| **realtime** | 4004 | nothing | WebSocket server, short-lived socket tokens, fans out events published on Redis |
+| **web** | 3000 | nothing (no database) | UI and a server-side proxy to the gateway |
+
+### Why this split (and not more)
+Five services follow real boundaries: identity, the ride itself, money, and live delivery. Matching stays inside the ride service because it needs ride and driver state on every request, so splitting it would only add network hops. Pricing, payments and disputes share one service because a dispute resolution directly refunds a payment.
+
+---
+
+## 3. How Services Communicate
+
+### Synchronous REST (service to service)
+These are `/internal/*` endpoints protected by `INTERNAL_SECRET`. The gateway never routes them.
+
+| Caller | Endpoint | Why |
+|---|---|---|
+| ride → payment | `POST /internal/quotes/:id/consume` | Validate the signed quote and burn it so it can't be reused |
+| ride → payment | `GET /internal/wallet/:userId`, `/internal/payments/by-ride/:id` | Show driver wallet and payment status |
+| ride → auth | `GET /internal/drivers/:userId`, `/internal/users/:id` | Check approval status, get names and vehicle |
+| payment → ride | `GET /internal/demand` | Demand per vehicle type for surge |
+| payment → ride | `GET /internal/rides/:id/evidence` | Events and GPS trail for disputes |
+
+Calls have a 5 s timeout. Enrichment calls (names, wallet, payment status) are **best effort**, so a slow neighbour degrades the screen instead of breaking it.
+
+### Asynchronous events (Redis pub/sub)
+
+| Channel | Event | Publisher → Subscriber | Effect |
+|---|---|---|---|
+| `events` | `ride.completed` | ride → payment | Creates the payment, settles cash rides |
+| `events` | `driver.status_changed` | auth → ride | A rejected driver is forced offline |
+| `realtime` | `{room, event, payload}` | any service → realtime | Pushed to the user's websocket |
+
+### Ride completion flow
+```mermaid
+sequenceDiagram
+    participant D as Driver
+    participant G as Gateway
+    participant R as Ride service
+    participant P as Payment service
+    participant RT as Realtime
+    D->>G: POST /rides/:id/complete (JWT)
+    G->>R: forwarded with x-user-id + gateway secret
+    R->>R: final fare = quote + capped waiting fee
+    R-->>P: publish ride.completed
+    R-->>RT: publish ride:status
+    P->>P: create Payment, settle ledger (cash)
+    RT-->>D: websocket update to rider and driver
+```
+
+---
+
+## 4. Data Ownership
+
+Because each service has its own database, **there are no cross-service foreign keys**. Services store the other side's ID as a plain string.
+
+- A **ride** stores a *snapshot* of the locked quote (addresses, polyline, fare, surge consent). It never needs the payment database to show or dispute a ride.
+- A **driver** is identified everywhere by their auth-service `userId`. Live state (online, GPS, rating) lives in the ride service as `DriverPresence`.
+- The **driver wallet** is not a column. It is the sum of that driver's `DRIVER_WALLET` ledger rows in the payment service.
+
+---
+
+## 5. Security Model
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant G as Gateway
+    participant S as Service
+    C->>G: request + Bearer JWT (and a fake x-user-id: attacker)
+    G->>G: delete any x-user-*, x-gateway-secret headers sent by the client
+    G->>G: verify JWT (HS256, expiry)
+    G->>S: x-user-id/role from the JWT + x-gateway-secret
+    S->>S: check gateway secret, then role
+```
+
+- Services only accept requests carrying the **gateway secret**, so identity headers can't be forged by calling a service directly.
+- The raw JWT never reaches services. In the browser it lives only inside the encrypted **httpOnly** NextAuth cookie and is never readable by page JavaScript.
+- Gateway rate limits: 10 requests/min on login and register, 300/min overall.
+- Quotes are HMAC-signed, expire after 3 minutes, are single-use, and the client never sends a price.
+- Razorpay: server-created orders, checkout signature check, webhook signature check on the raw body, idempotent settlement.
+- Websocket tokens are signed and short-lived. A user can only join their own room.
+- The gateway test suite checks: no token, bad signature, expired token, spoofed headers (on private and public routes), `/internal` not exposed, and prefix-matching leaks.
+
+---
+
+## 6. Ride Lifecycle
 
 ```mermaid
 stateDiagram-v2
     [*] --> REQUESTED
     REQUESTED --> ACCEPTED: driver accepts
     REQUESTED --> CANCELLED
-    REQUESTED --> NO_DRIVER
+    REQUESTED --> NO_DRIVER: nobody accepts in 2 min
     ACCEPTED --> ARRIVED: within 300 m of pickup
     ACCEPTED --> CANCELLED
     ARRIVED --> STARTED: OTP verified
@@ -98,279 +170,202 @@ stateDiagram-v2
     COMPLETED --> [*]
 ```
 
-Every transition uses a conditional update (`WHERE status = <expected>`), so two requests can never push a ride into an invalid or duplicated state. Accepting a ride is the same: only one driver's update succeeds.
+Every transition is a conditional update (`WHERE status = <expected>`), so duplicate or racing requests can't corrupt the state. Accepting uses the same trick, so two drivers can never win the same ride.
 
-```mermaid
-sequenceDiagram
-    participant R as Rider
-    participant API as Next.js API
-    participant S as Socket server
-    participant D as Driver
-    R->>API: POST /api/fare/quote
-    API->>API: Google Routes (1 call), signed quotes per vehicle
-    R->>API: POST /api/rides (quoteId, surge consent)
-    API->>API: verify signature, burn quote, create ride
-    API->>S: ride:offer to nearest drivers
-    D->>API: POST /api/rides/:id/accept
-    loop every 5 s
-        D->>API: PATCH /api/driver/location
-        API->>S: driver:location to rider
-    end
-    D->>API: arrived, start (OTP), complete
-    API->>R: final fare, pay, rate, dispute
-```
+**Matching:** nearest online, approved, free drivers of the right vehicle type (seen in the last 30 s, within 5 km, by Haversine distance). The nearest 3 get an offer over the websocket, and drivers also poll `/driver/offers` as a fallback.
 
 ---
 
-## 5. Fair Pricing and Dispute Handling
+## 7. Fair Pricing and Disputes
 
-Most disputes happen when the price changes after the rider agreed. RideX avoids that by **locking the price before the ride and recording evidence during it**.
+Most disputes happen when the price changes after the rider agreed. RideX **locks the price before the ride and records evidence during it.**
 
-### 5.1 Signed, expiring fare quote
-- `POST /api/fare/quote` makes **one** Google Routes call and creates a `FareQuote` per vehicle type.
-- Each quote stores the breakdown (base, distance, time, surge, booking fee), the pricing-rule version and an HMAC **signature** over the key fields.
-- A quote is valid for 3 minutes, can be used **once**, and is verified on booking. A tampered price is rejected.
-
-### 5.2 Rules for traffic, surge and changes
+### Signed quote
+`POST /fare/quote` makes **one** Google Routes call and creates a signed `FareQuote` per vehicle type. Each stores the breakdown, the pricing version and an HMAC signature. On booking, the ride service asks the payment service to consume it: signature, owner, expiry, single use and surge consent are all checked server-side.
 
 | Situation | Rule |
 |---|---|
-| Traffic gets worse after booking | Rider still pays the quoted fare |
-| Traffic is heavy **before** booking | Reflected in the quote through the traffic-aware duration and a surge step |
-| High demand | Surge from requests / online drivers over 10 min, in 0.25 steps, capped at 2x |
-| Surge above 1x | Rider must tick a consent box. The API refuses to book without it, and the time is stored |
-| Driver takes a detour | Fare does not increase, the rider can dispute |
-| Rider makes the driver wait | Waiting fee after 3 min grace at ₹2/min, capped at +20% of the quote |
+| Traffic worsens after booking | Rider still pays the quoted fare |
+| Heavy traffic or high demand before booking | Reflected in the quote (traffic-aware duration and a surge step, capped at 2x) |
+| Surge above 1x | Rider must tick a consent box. Booking is refused without it, and the time is stored |
+| Driver takes a detour | Fare does not increase, rider can dispute |
+| Rider makes the driver wait | Waiting fee after 3 min at ₹2/min, capped at +20% of the quote |
 
-### 5.3 Evidence recorded for every ride
-- `RideEvent`: append-only timestamps (requested, accepted, arrived, started, completed, cancelled, paid).
-- `RideLocation`: driver GPS breadcrumbs every ~5 s while on a ride.
-- The signed quote, pricing version and surge acknowledgement.
-- `LedgerEntry`: append-only money records (fare, commission, refund).
+### Evidence recorded for every ride
+Append-only `RideEvent` timestamps, driver GPS breadcrumbs every ~5 s, the signed quote with surge consent, and an append-only `LedgerEntry` money log.
 
-### 5.4 Auto-resolution (`src/lib/disputes.ts`)
-A rider can raise a dispute within 48 hours (max 2 per ride). Rules run first, and the LLM only writes the summary.
+### Auto-resolution (payment service)
+A rider can dispute within 48 hours (max 2 per ride). The payment service fetches the evidence from the ride service. Rules decide, and the LLM only writes the summary.
 
 | Reason | Evidence check | Outcome |
 |---|---|---|
 | Any | Trip never started | Full refund if paid |
 | OVERCHARGED | Charged more than quote + justified waiting fee | Refund the difference |
 | OVERCHARGED | Surge applied without recorded consent | Refund the surge amount |
-| OVERCHARGED | Fare equals the locked quote | Rejected, with an explanation |
-| DETOUR | GPS strayed more than 2 km from the planned route | 25% refund |
-| DETOUR | GPS stayed on route | Rejected |
+| OVERCHARGED | Fare equals the locked quote | Rejected with an explanation |
+| DETOUR | GPS strayed more than 2 km from the route | 25% refund |
 | NO_SHOW | No ARRIVED event or no GPS within 300 m of pickup | Full refund |
-| OTHER, or not enough GPS data, or refund call failed | | Sent to admin review |
+| OTHER, too little GPS data, or refund call failed | | Sent to admin review |
 
-Online refunds go through the Razorpay Refund API and are written to the ledger.
-
----
-
-## 6. Payments
-
-1. Driver completes the trip. The server computes the final fare (quote + capped waiting fee) and creates a `Payment`.
-2. **Cash**: marked paid, and the platform commission is deducted from the driver wallet.
-3. **Online**: the rider taps Pay. The server creates a Razorpay **order using the amount from the database**, never from the client.
-4. After checkout the server verifies the **signature**. The **webhook** (`payment.captured` / `order.paid`) is the source of truth. Both paths are idempotent.
-5. Settlement (`settleRide`) writes ledger entries once per ride: rider debit, driver share (80%), platform commission (20%).
-
-Money is stored as integer **paise**, never floats.
+### Why OpenRouter does not do routing
+OpenRouter is an LLM gateway and cannot compute a road route. Distance and traffic ETA come from the **Google Routes API**. The LLM is used only to explain a fare in plain words and summarise a dispute. If the key is missing or the call fails, a fixed sentence is used.
 
 ---
 
-## 7. Driver Matching
+## 8. Payments
 
-1. On booking, find drivers that are APPROVED, online, same vehicle type, seen in the last 30 s, and not on another ride.
-2. Compute Haversine distance to pickup, keep drivers within 5 km, sort nearest first.
-3. Notify the nearest 3 (socket event, plus drivers also poll `/api/driver/offers`).
-4. The first valid accept wins through a conditional database update.
+1. The driver completes the trip. The ride service computes the final fare and publishes `ride.completed`.
+2. The payment service creates the `Payment`. **Cash** is marked paid and settled at once.
+3. **Online:** the rider taps Pay. The server creates a Razorpay order using the amount **from the database**, never from the client.
+4. After checkout the server verifies the signature. The **webhook** is the source of truth, and both paths are idempotent.
+5. Settlement writes ledger rows once per ride: rider debit, driver share (80%), platform commission (20%). For cash rides the commission is debited from the driver wallet.
 
----
-
-## 8. Real-Time Tracking
-
-The Socket.IO server authenticates each connection with a short-lived **HMAC-signed token** from `/api/socket/token`, and a user can only join their own `user:<id>` room. The Next.js API pushes events through a secret-protected `POST /internal/emit` endpoint.
-
-| Event | To | Payload |
-|---|---|---|
-| `ride:offer` | Driver | rideId, addresses, fare, distance |
-| `ride:status` | Rider and driver | rideId, status |
-| `driver:location` | Rider | rideId, lat, lng |
-
-Google bills per request, so live movement never calls Google. The driver's GPS goes over your own server, and the route is fetched **once per quote**.
+Money is stored as integer **paise**. If the `ride.completed` event is ever missed, `/payments/order` rebuilds the payment from the ride service (the source of truth).
 
 ---
 
-## 9. Database Schema
+## 9. API Reference
 
-Defined in `prisma/schema.prisma`:
+Public URL = `http://localhost:3000/api/<path>` (web) or `http://localhost:4000/<path>` (gateway). Responses use `{ success, data, error }`.
 
-`User`, `DriverProfile`, `PricingRule`, `FareQuote`, `Ride`, `RideEvent`, `RideLocation`, `Payment`, `LedgerEntry`, `Rating`, `Dispute`.
-
-```
-User 1─1 DriverProfile 1─N Ride
-User 1─N FareQuote 1─1 Ride 1─N RideEvent / RideLocation / Dispute
-Ride 1─1 Payment, 1─1 Rating
-```
-
----
-
-## 10. API Reference
-
-All responses use `{ success, data, error }`. Inputs are validated with Zod.
-
-| Method | Endpoint | Role | Purpose |
+| Method | Path | Role | Service |
 |---|---|---|---|
-| POST | `/api/auth/register` | Public | Create rider or driver |
-| * | `/api/auth/[...nextauth]` | Public | Login (NextAuth) |
-| GET | `/api/socket/token` | Any | Short-lived socket token |
-| POST | `/api/fare/quote` | Rider | Signed quotes for all vehicle types |
-| POST | `/api/rides` | Rider | Book from a quote |
-| GET | `/api/rides` | Any | Ride history |
-| GET | `/api/rides/:id` | Rider, driver, admin | Ride details (OTP only for rider) |
-| POST | `/api/rides/:id/accept` | Driver | Accept |
-| POST | `/api/rides/:id/arrived` | Driver | Arrived (GPS checked) |
-| POST | `/api/rides/:id/start` | Driver | Start with OTP |
-| POST | `/api/rides/:id/complete` | Driver | Complete, compute final fare |
-| POST | `/api/rides/:id/cancel` | Rider, driver | Cancel |
-| POST | `/api/rides/:id/rate` | Rider | Rate driver |
-| POST | `/api/rides/:id/dispute` | Rider | Raise dispute, auto-resolve |
-| GET/PATCH | `/api/driver/status` | Driver | Status, go online/offline |
-| PATCH | `/api/driver/location` | Driver | Send GPS |
-| GET | `/api/driver/offers` | Driver | Nearby requests (polling fallback) |
-| POST | `/api/payments/order` | Rider | Create Razorpay order |
-| POST | `/api/payments/verify` | Rider | Verify checkout signature |
-| POST | `/api/payments/webhook` | Razorpay | Source of truth for payment |
-| GET | `/api/admin/drivers` | Admin | List drivers |
-| PATCH | `/api/admin/drivers/:id` | Admin | Approve or reject |
+| POST | `/auth/register`, `/auth/login` | Public | auth |
+| GET | `/auth/me` | Any | auth |
+| GET | `/admin/drivers` | Admin | auth |
+| PATCH | `/admin/drivers/:id` | Admin | auth |
+| POST | `/fare/quote` | Rider | payment |
+| POST | `/rides` | Rider | ride |
+| GET | `/rides`, `/rides/:id` | Rider, driver | ride |
+| POST | `/rides/:id/accept` `arrived` `start` `complete` | Driver | ride |
+| POST | `/rides/:id/cancel` | Rider, driver | ride |
+| POST | `/rides/:id/rate` | Rider | ride |
+| GET, PATCH | `/driver/status` | Driver | ride |
+| PATCH | `/driver/location` | Driver | ride |
+| GET | `/driver/offers` | Driver | ride |
+| POST | `/payments/order`, `/payments/verify` | Rider | payment |
+| POST | `/payments/webhook` | Razorpay (signature) | payment |
+| POST | `/disputes` | Rider | payment |
+| GET | `/realtime/token` | Any | realtime |
 
 ---
 
-## 11. Project Structure
+## 10. Project Structure
 
 ```
-prisma/            schema.prisma, seed.ts (pricing rules + admin)
-socket-server/     Socket.IO server (separate process)
-src/app/           pages: /, /login, /register, /rider, /rider/ride/[id], /driver, /admin
-src/app/api/       route handlers (see table above)
-src/components/    MapShell, PlaceInput, Nav, Providers
-src/hooks/         useSocket
-src/lib/           fare, disputes, matching, googleRoutes, openrouter, razorpay,
-                   rides (events, settlement), rideStateMachine, geo, realtime,
-                   auth, api (handler wrapper), validators, prisma
-tests/             unit tests (fare, quote signature, geo, state machine)
+apps/web/            Next.js UI + server-side proxy to the gateway (no database)
+services/
+  gateway/           JWT verification, header sanitising, rate limit, routing  (+ tests)
+  auth/              prisma/schema.prisma, register/login/admin, internal lookups
+  ride/              prisma/schema.prisma, booking, matching, state machine, driver presence
+  payment/           prisma/schema.prisma, quotes, payments, ledger, disputes, Google/OpenRouter/Razorpay
+  realtime/          socket.io + Redis subscriber
+packages/shared/     http helpers (auth middleware, errors, service calls), Redis bus, fare maths, geo, state machine (+ tests)
+infra/init-db.sql    creates one database per service
+Dockerfile.service   one image recipe for every backend service
+docker-compose.yml   runs postgres, redis, 5 services and the web app
 ```
 
 ---
 
-## 12. API Keys: What You Need
+## 11. API Keys
 
-| Key | Where to get it | Notes |
+| Key | Where | Notes |
 |---|---|---|
-| `DATABASE_URL` | Neon or Supabase (free) | PostgreSQL |
-| `NEXTAUTH_SECRET`, `QUOTE_SIGNING_SECRET`, `SOCKET_INTERNAL_SECRET` | `openssl rand -base64 32` | Generate yourself |
-| `NEXT_PUBLIC_GOOGLE_MAPS_KEY` | Google Cloud Console | Enable **Maps JavaScript API** and **Places API**. Restrict by **HTTP referrer** |
-| `GOOGLE_MAPS_SERVER_KEY` | Google Cloud Console | Enable **Routes API**. Restrict by API (and IP in production). Never expose |
-| `OPENROUTER_API_KEY` | openrouter.ai/keys | Optional. Text explanations only |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay dashboard, **Test mode** | `rzp_test_...`, no KYC needed |
-| `RAZORPAY_WEBHOOK_SECRET` | Razorpay, Webhooks | Point to `/api/payments/webhook` |
+| `JWT_SECRET`, `GATEWAY_SECRET`, `INTERNAL_SECRET`, `REALTIME_TOKEN_SECRET`, `QUOTE_SIGNING_SECRET`, `NEXTAUTH_SECRET` | `openssl rand -hex 32` each | Use a different value for each |
+| `NEXT_PUBLIC_GOOGLE_MAPS_KEY` | Google Cloud | Maps JavaScript API + Places API, restrict by HTTP referrer |
+| `GOOGLE_MAPS_SERVER_KEY` | Google Cloud | Routes API, restrict by API. Used only by the payment service |
+| `OPENROUTER_API_KEY` | openrouter.ai/keys | Optional |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay dashboard, **Test mode** | `rzp_test_...`, no KYC. Webhook URL: `<gateway>/payments/webhook` |
 
-Google Maps Platform needs a billing account (card) even for the free monthly allowance. Set a **budget alert** and **daily quotas** in Cloud Console. The prices, free limits and billing rules change over time, so check the official pricing page.
+Google Maps Platform needs a billing account even for the free monthly allowance. Set a budget alert and daily quotas, and check the current pricing page.
 
-> **Never commit real keys.** `.env` is git-ignored. If a key was ever pasted into a chat, issue, or commit, treat it as leaked and rotate it.
+> **Never commit real keys.** `.env` is git-ignored. A key pasted into a chat, issue or commit should be treated as leaked and rotated.
 
 ---
 
-## 13. Getting Started
+## 12. Running It
 
-**Prerequisites:** Node 20+, a PostgreSQL database, and the keys above.
-
+### Option A: Docker Compose (everything)
 ```bash
-git clone https://github.com/harshit6ioy/uber-clone.git
-cd uber-clone
+cp .env.example .env     # fill in the secrets and keys
+docker compose up --build
+```
+Open http://localhost:3000. The admin is `admin@ridex.dev` / `admin12345` (set `ADMIN_EMAIL` / `ADMIN_PASSWORD` to change it). Tables are created on start and pricing rules and the admin are seeded automatically.
+
+### Option B: Local processes
+Needs Node 20+, PostgreSQL (databases `authdb`, `ridedb`, `paydb`; `infra/init-db.sql` creates them) and Redis.
+```bash
+cp .env.example .env
 npm install
+npm run prisma:generate     # generates a client for each service
+npm run db:push             # creates tables for each service
 
-cp .env.example .env        # fill in the values
-
-npx prisma migrate dev --name init
-npm run db:seed             # pricing rules + admin (admin@ridex.dev / admin12345)
-
-npm run dev                 # terminal 1: http://localhost:3000
-npm run socket              # terminal 2: socket server on :4000
+# one terminal each
+npm run dev:auth
+npm run dev:ride
+npm run dev:payment
+npm run dev:realtime
+npm run dev:gateway
+npm run dev:web             # http://localhost:3000
 ```
 
-`npm run lint` runs the TypeScript check and `npm test` runs the unit tests.
-
-> Change the seeded admin password before deploying anywhere public.
-
-### Deploying
-- Next.js app: Vercel or any Node host.
-- Socket server: Render, Railway or a VPS. Vercel cannot hold WebSocket connections. Set `NEXT_PUBLIC_SOCKET_URL` to its URL and use the same `SOCKET_INTERNAL_SECRET` on both.
-- Remember to add your deployed domain to the Google browser key's allowed referrers.
+`npm test` runs the unit and gateway tests. `npm run typecheck` checks every package.
 
 ---
 
-## 14. Testing the Full Flow
+## 13. Testing the Full Flow
 
-Use three browser profiles (or one normal and two incognito):
+Use three browser profiles (or normal + two incognito):
 
-1. Log in as **admin** (`admin@ridex.dev`).
-2. Register a **driver**, then approve them in `/admin`.
-3. As the driver, open `/driver`, allow location and go **online**. In Chrome DevTools, open Sensors to fake a GPS position near your pickup.
-4. Register a **rider**, search pickup and drop, tap **See prices**, pick a vehicle and **Book**.
-5. Accept as the driver, tap **I have arrived**, enter the rider's OTP, then **Complete trip**.
-6. As the rider, pay (cash, or Razorpay test: UPI `success@razorpay`), rate, and try **Report a problem** to see the auto-resolver.
+1. Log in as the admin.
+2. Register a **driver**, approve them at `/admin`.
+3. As the driver, open `/driver`, allow location and go **online**. Use Chrome DevTools → Sensors to fake GPS near your pickup.
+4. Register a **rider**, search pickup and drop, **See prices**, pick a vehicle and **Book**.
+5. Accept as the driver, **I have arrived**, enter the rider's OTP, **Complete trip**.
+6. As the rider, pay (cash, or Razorpay test UPI `success@razorpay`), rate, and try **Report a problem** to see the auto-resolver.
 
----
-
-## 15. Security Notes
-
-- Passwords hashed with bcrypt, JWT sessions, role checks on every route.
-- The client never sends a price. Quotes are HMAC-signed, expire, and are single-use.
-- Razorpay: server-created orders, signature verification, webhook signature check on the raw body, idempotent settlement.
-- The ride OTP is shown only to the rider and checked on the server.
-- Socket tokens are signed and short-lived. Users can only join their own room. The internal emit endpoint needs a shared secret.
-- Money is stored as integer paise and every money movement is a ledger row.
-- Keep the Google server key server-side only, and restrict both Google keys.
-- Still to add before production: rate limiting on login and quotes, CSRF review, password reset, audit of admin actions.
+Try breaking it: stop the `payment` service and book a ride (you'll get a clean error), or stop `realtime` (the pages keep working through polling).
 
 ---
 
-## 16. Known Limitations and Scaling Path
+## 14. Trade-offs and Known Limitations
 
-This is a learning project, not production software. Honest gaps:
+**Microservices cost more than a monolith.** For a small team or a first version, one deployable is simpler and faster. This split exists to demonstrate the patterns, and it adds real costs: network failures, data spread across databases, and harder debugging.
 
-| Today | Production approach |
+| Limitation | What production would do |
 |---|---|
-| Driver position in PostgreSQL, Haversine over online drivers | Redis GEO or PostGIS / H3 cells |
-| Matching inside the booking request, no retry or expiry job | Queue (BullMQ) with timeouts and radius expansion, mark `NO_DRIVER` |
-| One socket server | Several servers with the Redis adapter |
-| Route deviation check uses polyline vertices | Proper point-to-segment distance, Roads API snapping |
-| Cash/online only, no payouts | Razorpay Route / Stripe Connect for driver payouts |
-| Admin screen covers driver approval only | Disputes queue, analytics, pricing editor |
-| Not run end to end against live services in CI | Playwright E2E with two browser contexts |
+| Redis pub/sub is **not durable**: an event is lost if the subscriber is down. Mitigated for payments by rebuilding from the ride service on demand | Redis Streams, RabbitMQ or Kafka with retries, plus the **outbox pattern** |
+| Booking burns the quote in the payment service, then creates the ride. If ride creation fails, the quote is lost (rider simply re-quotes). No distributed transaction or saga | Saga with compensation, or a reservation step |
+| Services share one Postgres server (separate databases) and `prisma db push` instead of migrations | Separate instances, versioned migrations |
+| Backend images run TypeScript with `tsx` and install the whole workspace | Compile and prune per service |
+| Realtime is one instance. Websockets connect directly to it | Several instances with the Redis adapter, sticky sessions |
+| Driver position in PostgreSQL, Haversine over online drivers | Redis GEO or H3 cells |
+| No distributed tracing (a request id is added by the gateway but not propagated or logged) | OpenTelemetry |
+| No service discovery, circuit breakers or retries beyond a timeout | Service mesh or a client library with circuit breaking |
+| Admin screen covers driver approval only, no payouts | Dispute queue, analytics, payouts (Razorpay Route / Stripe Connect) |
 
-Unit tests cover fare maths, surge and waiting caps, quote signatures, geo helpers and the ride state machine. API routes and the UI have not been exercised against live Google, Razorpay or OpenRouter accounts yet.
+**What has been verified:** unit tests for fare maths, surge and waiting caps, quote signatures, geo helpers and the state machine; gateway integration tests for authentication and header spoofing; TypeScript checks; and the Compose file parses. **What has not:** the services have not been run against live PostgreSQL, Redis, Google, Razorpay or OpenRouter, and the Docker images have not been built. Expect small bugs on the first run.
 
 ---
 
-## 17. Interview Cheat Sheet
+## 15. Interview Cheat Sheet
 
-**How do you avoid fare disputes?** The price is a signed server-side quote shown before booking, valid for 3 minutes and usable once. Surge needs explicit consent, stored with a timestamp. Traffic after booking never changes it.
+**Why microservices here?** Clear boundaries (identity, ride, money, live delivery), independent scaling of the realtime and ride services, and fault isolation. I'd also say honestly that a monolith is the better first version, and that I kept five services, not more.
 
-**What if the quote is tampered with?** The booking API recomputes the HMAC over the stored fields and rejects any mismatch. The client only sends a quote id.
+**How do services authenticate each other?** The gateway verifies the JWT and strips any client-sent identity headers, then adds `x-user-*` plus a gateway secret. Service-to-service calls use a separate internal secret on `/internal/*` routes that the gateway never exposes.
+
+**How do you keep data consistent without joins?** Each ride stores a snapshot of the locked quote, IDs are plain strings, and the wallet is derived from an append-only ledger. Cross-service writes use events with idempotent consumers.
+
+**What if the payment service is down when a ride completes?** The event is published and could be missed. The rider's pay request rebuilds the payment from the ride service. In production I'd use a durable broker and the outbox pattern.
 
 **Two drivers accept at once?** A conditional `updateMany` where `status = REQUESTED AND driverId IS NULL`. Only one row updates.
 
-**How is a dispute decided?** Rules compare evidence (quote, events, GPS trail, consent record). The LLM never decides, it only writes the summary.
+**How do you avoid fare disputes?** A signed, expiring, single-use quote with explicit surge consent. Evidence (events, GPS, consent time) decides disputes through rules. The LLM only writes the summary.
 
-**Why not call Google for live tracking?** It would be slow and expensive. The driver's GPS streams over our socket, and Google is called once per quote.
-
-**Why is the webhook the source of truth for payments?** The browser callback can fail or be forged. The signed server-to-server webhook is reliable, and settlement is idempotent.
+**Why not call Google for live tracking?** It would be slow and costly. The driver's GPS goes over our own socket, and Google is called once per quote.
 
 **Why integers for money?** Floats round incorrectly. Paise as integers are exact.
-
-**How would it scale?** Redis GEO for locations, queued matching, socket servers behind the Redis adapter, read replicas, and sharding by city.
 
 ---
 

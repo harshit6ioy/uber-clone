@@ -1,0 +1,97 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("PAYMENT_DATABASE_URL")
+}
+
+enum VehicleType { BIKE AUTO CAR }
+enum PaymentStatus { PENDING PAID FAILED REFUNDED }
+enum DisputeStatus { OPEN AUTO_RESOLVED NEEDS_REVIEW RESOLVED }
+
+model PricingRule {
+  id          String      @id @default(cuid())
+  vehicleType VehicleType @unique
+  baseFare    Int         // paise
+  perKm       Int
+  perMin      Int
+  minFare     Int
+  version     String      @default("v1")
+}
+
+// Immutable, signed price promise shown BEFORE booking. riderId is an auth-service id.
+model FareQuote {
+  id                  String      @id @default(cuid())
+  riderId             String
+  vehicleType         VehicleType
+  pickupLat           Float
+  pickupLng           Float
+  pickupAddress       String
+  dropLat             Float
+  dropLng             Float
+  dropAddress         String
+  distanceM           Int
+  durationSec         Int
+  polyline            String?
+  baseFare            Int
+  distanceFare        Int
+  timeFare            Int
+  surgeMultiplier     Float       @default(1)
+  surgeAmount         Int         @default(0)
+  bookingFee          Int         @default(0)
+  total               Int
+  pricingVersion      String
+  surgeAcknowledgedAt DateTime?
+  expiresAt           DateTime
+  signature           String
+  usedAt              DateTime?
+  createdAt           DateTime    @default(now())
+
+  @@index([riderId, createdAt])
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  rideId            String        @unique
+  riderId           String
+  driverId          String
+  amount            Int           // paise
+  method            String
+  status            PaymentStatus @default(PENDING)
+  razorpayOrderId   String?       @unique
+  razorpayPaymentId String?       @unique
+  createdAt         DateTime      @default(now())
+}
+
+// Append-only. Never update or delete rows.
+model LedgerEntry {
+  id        String   @id @default(cuid())
+  rideId    String?
+  account   String   // RIDER:<id>, DRIVER:<id>, DRIVER_WALLET:<id>, PLATFORM
+  amount    Int      // paise, signed
+  type      String   // FARE, COMMISSION, REFUND
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([rideId])
+  @@index([account])
+}
+
+model Dispute {
+  id           String        @id @default(cuid())
+  rideId       String
+  raisedBy     String
+  reason       String
+  details      String?
+  status       DisputeStatus @default(OPEN)
+  resolution   String?
+  refundAmount Int?
+  explanation  String?
+  aiSummary    String?
+  createdAt    DateTime      @default(now())
+
+  @@index([rideId])
+}

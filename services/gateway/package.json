@@ -1,0 +1,14 @@
+{
+  "name": "@ridex/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": { "dev": "tsx watch src/index.ts", "start": "tsx src/index.ts" },
+  "dependencies": {
+    "@ridex/shared": "*",
+    "express": "^4.21.0",
+    "express-rate-limit": "^7.4.1",
+    "helmet": "^8.0.0",
+    "http-proxy-middleware": "^3.0.3",
+    "jsonwebtoken": "^9.0.2"
+  }
+}
