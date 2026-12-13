@@ -1,0 +1,160 @@
+// RideX database schema. Source of truth: docs/ARCHITECTURE.md section 4.
+// All money values are integer paise (₹1 = 100 paise).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Connection URL lives in prisma.config.ts (Prisma 7).
+}
+
+enum Role {
+  RIDER
+  DRIVER
+  ADMIN
+}
+
+enum VehicleType {
+  BIKE
+  AUTO
+  CAR
+}
+
+enum RideStatus {
+  REQUESTED
+  ACCEPTED
+  ARRIVED
+  STARTED
+  COMPLETED
+  CANCELLED
+  NO_DRIVER
+}
+
+enum DriverStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CancelledBy {
+  RIDER
+  DRIVER
+  SYSTEM
+}
+
+enum PaymentMethod {
+  CASH
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String? // bcrypt hash; null for Google users
+  phone     String?
+  role      Role     @default(RIDER)
+  isActive  Boolean  @default(true) // admin can deactivate
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  driver       DriverProfile?
+  ridesAsRider Ride[]         @relation("RiderRides")
+  ratingsGiven Rating[]       @relation("RatingRider")
+
+  @@index([role])
+}
+
+model DriverProfile {
+  id              String       @id @default(cuid())
+  userId          String       @unique
+  user            User         @relation(fields: [userId], references: [id])
+  status          DriverStatus @default(PENDING)
+  rejectionReason String?
+  isOnline        Boolean      @default(false)
+  vehicleType     VehicleType
+  vehicleNo       String       @unique // stored uppercase, no spaces
+  vehicleName     String // e.g. "Honda Activa"
+  lat             Float? // last known location
+  lng             Float?
+  lastSeenAt      DateTime?
+  ratingAvg       Float        @default(0) // with ratingCount 0 the UI shows "New"
+  ratingCount     Int          @default(0)
+  approvedAt      DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  rides           Ride[]
+  ratingsReceived Rating[] @relation("RatingDriver")
+
+  @@index([isOnline, status, vehicleType])
+}
+
+model Ride {
+  id          String         @id @default(cuid())
+  riderId     String
+  rider       User           @relation("RiderRides", fields: [riderId], references: [id])
+  driverId    String?
+  driver      DriverProfile? @relation(fields: [driverId], references: [id])
+  status      RideStatus     @default(REQUESTED)
+  vehicleType VehicleType
+
+  pickupLat     Float
+  pickupLng     Float
+  pickupAddress String
+  dropLat       Float
+  dropLng       Float
+  dropAddress   String
+  distanceKm    Float
+  durationMin   Int
+  routeGeometry Json? // GeoJSON LineString from OSRM
+
+  fare            Int // paise, final upfront fare
+  surgeMultiplier Float         @default(1)
+  otp             String // 4 digits, shown to the rider only
+  paymentMethod   PaymentMethod @default(CASH)
+
+  offeredDriverIds String[] @default([]) // DriverProfile ids that received ride:offer
+
+  requestedAt  DateTime     @default(now())
+  acceptedAt   DateTime?
+  arrivedAt    DateTime?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  cancelledBy  CancelledBy?
+  cancelReason String?
+
+  rating Rating?
+
+  @@index([riderId, requestedAt])
+  @@index([driverId, requestedAt])
+  @@index([status])
+}
+
+model Rating {
+  id        String        @id @default(cuid())
+  rideId    String        @unique
+  ride      Ride          @relation(fields: [rideId], references: [id])
+  riderId   String
+  rider     User          @relation("RatingRider", fields: [riderId], references: [id])
+  driverId  String
+  driver    DriverProfile @relation("RatingDriver", fields: [driverId], references: [id])
+  score     Int // 1..5, checked by Zod
+  comment   String?
+  createdAt DateTime      @default(now())
+
+  @@index([driverId])
+}
+
+model PricingRule {
+  id          String      @id @default(cuid())
+  vehicleType VehicleType @unique
+  baseFare    Int // paise
+  perKm       Int // paise per km
+  perMin      Int // paise per minute
+  minFare     Int // paise
+  updatedAt   DateTime    @updatedAt
+}
