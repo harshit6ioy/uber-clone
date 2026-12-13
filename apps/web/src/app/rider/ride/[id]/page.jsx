@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import MapShell from "@/components/MapShell";
 import { useSocket } from "@/hooks/useSocket";
 
@@ -14,18 +14,41 @@ const LABEL = {
   NO_DRIVER: "No driver found",
 };
 
+const km = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
+
+/** "Arriving in 5 min" text for the card and the bubble on the map. */
+function etaText(ride) {
+  const e = ride.eta;
+  if (!e) return null;
+  if (ride.status === "ARRIVED") return { big: "Driver is here", small: "Meet your driver at the pickup point" };
+  const place = e.to === "drop" ? "destination" : "pickup";
+  const big = e.minutes <= 1 ? "Less than 1 min" : `${e.minutes} min`;
+  const prefix = e.to === "drop" ? "Arriving at destination in " : "Driver arrives in ";
+  return {
+    big,
+    bubble: e.minutes <= 1 ? "< 1 min" : `${e.minutes} min`,
+    small: `${prefix}${big === "Less than 1 min" ? "under a minute" : big} · ${km(e.distanceM)} from ${place}${
+      e.stale ? " · driver location not updating" : ""
+    }${e.source === "estimate" ? " (approximate)" : ""}`,
+  };
+}
+
 export default function RideView({ params }) {
   const [ride, setRide] = useState(null);
   const [driverPos, setDriverPos] = useState(null);
   const [msg, setMsg] = useState("");
   const [score, setScore] = useState(5);
+  const lastSocketMove = useRef(0); // when the websocket last gave us a driver position
+  const lastLoad = useRef(0);
   const load = useCallback(async () => {
+    lastLoad.current = Date.now();
     const res = await fetch(`/api/rides/${params.id}`);
     const json = await res.json();
     if (json.success) {
       setRide(json.data);
-      if (json.data.driver?.lat != null)
-        setDriverPos((p) => p ?? { lat: json.data.driver.lat, lng: json.data.driver.lng });
+      // Polling keeps the car moving even if the websocket is down. A fresh socket position wins over a poll.
+      if (json.data.driver?.lat != null && Date.now() - lastSocketMove.current > 6000)
+        setDriverPos({ lat: json.data.driver.lat, lng: json.data.driver.lng });
     }
   }, [params.id]);
   useEffect(() => {
@@ -35,7 +58,12 @@ export default function RideView({ params }) {
   }, [load]); // polling fallback
   useSocket({
     "ride:status": (p) => p.rideId === params.id && load(),
-    "driver:location": (p) => p.rideId === params.id && setDriverPos({ lat: p.lat, lng: p.lng }),
+    "driver:location": (p) => {
+      if (p.rideId !== params.id) return;
+      lastSocketMove.current = Date.now();
+      setDriverPos({ lat: p.lat, lng: p.lng });
+      if (Date.now() - lastLoad.current > 3000) load(); // refresh the ETA (at most every 3 seconds)
+    },
   });
   async function post(url, body) {
     const res = await fetch(url, {
@@ -77,6 +105,7 @@ export default function RideView({ params }) {
   if (!ride) return <p>Loading...</p>;
   const q = ride.quote;
   const active = ["REQUESTED", "ACCEPTED", "ARRIVED"].includes(ride.status);
+  const eta = etaText(ride);
   return (
     <div className="grid gap-4 md:grid-cols-[360px_1fr]">
       <div className="space-y-3">
@@ -96,6 +125,12 @@ export default function RideView({ params }) {
           </p>
           {ride.waitFee > 0 && <p className="text-xs text-neutral-500">Includes waiting fee {rupees(ride.waitFee)}</p>}
         </div>
+        {eta && ["ACCEPTED", "ARRIVED", "STARTED"].includes(ride.status) && (
+          <div className="card flex items-center gap-4">
+            <div className="shrink-0 whitespace-nowrap text-3xl font-bold tabular-nums">{eta.big}</div>
+            <p className="text-sm text-neutral-600">{eta.small}</p>
+          </div>
+        )}
         {ride.driver && (
           <div className="card text-sm">
             <b>{ride.driver.name}</b> · ⭐ {ride.driver.rating.toFixed(1)}
@@ -160,6 +195,7 @@ export default function RideView({ params }) {
         pickup={{ lat: q.pickupLat, lng: q.pickupLng }}
         drop={{ lat: q.dropLat, lng: q.dropLng }}
         driver={driverPos}
+        driverLabel={eta?.bubble}
         polyline={q.polyline ?? undefined}
         height={520}
       />

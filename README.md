@@ -24,7 +24,7 @@ Open **http://localhost:3000**. Admin login: `admin@ridex.dev` / `admin12345`.
 
 The databases and tables are created **automatically** the first time each service starts. There is no migration or code-generation step.
 
-**Check that everything works** (with `npm run dev` running, in a second terminal): `npm run smoke` runs a full ride (sign-up, driver approval, fare quote, booking, OTP, GPS, completion, cash payment, rating, disputes) through the gateway and prints a ✔/✖ line for each of ~30 checks. It needs internet for the free map servers.
+**Check that everything works** (with `npm run dev` running, in a second terminal): `npm run smoke` runs a full ride (sign-up, driver approval, fare quote, booking, OTP, GPS, completion, cash payment, rating, disputes) through the gateway and prints a ✔/✖ line for each of ~32 checks. It needs internet for the free map servers.
 
 **Try it:** sign up as a driver, approve them in `/admin`, go online, then sign up as a rider in another browser (or incognito) and book a ride. Full steps are in [Testing the Full Flow](#13-testing-the-full-flow).
 
@@ -220,7 +220,7 @@ Most disputes happen when the price changes after the rider agreed. RideX **lock
 |---|---|
 | Traffic worsens after booking | Rider still pays the quoted fare |
 | High demand before booking | Reflected in the quote as a surge step (0.25 increments, capped at 2x) |
-| Live traffic | **Not modelled.** OSRM gives a free-flow travel time, so the ETA is an estimate and traffic never changes the price |
+| Live traffic | **Not modelled.** OSRM gives a free-flow travel time, so the ETA ("driver arrives in 5 min") follows the driver's live GPS but ignores current traffic, and traffic never changes the price |
 | Surge above 1x | Rider must tick a consent box. Booking is refused without it, and the time is stored |
 | Driver takes a detour | Fare does not increase, rider can dispute |
 | Rider makes the driver wait | Waiting fee after 3 min at ₹2/min, capped at +20% of the quote |
@@ -320,16 +320,16 @@ docker-compose.yml   runs postgres, redis, 5 services and the web app
 | Need | Tool | Config (all optional) |
 |---|---|---|
 | Interactive map | **Leaflet** (`react-leaflet`) | |
-| Map tiles | **OpenStreetMap** | `NEXT_PUBLIC_TILE_URL` |
+| Map tiles | **Dark** (CARTO), **Light** (OpenStreetMap) and **Satellite** (Esri imagery + labels). The user switches with the buttons on the map, and the choice is remembered. Dark is the default | `NEXT_PUBLIC_TILE_URL` changes the Light style only |
 | Address search and reverse geocoding | **Nominatim** (ride service) | `NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_EMAIL`, `NOMINATIM_COUNTRY_CODES` |
-| Route, distance, travel time | **OSRM** (payment service) | `OSRM_URL` |
+| Route, distance, travel time | **OSRM** (payment service for quotes, ride service for the live ETA) | `OSRM_URL` |
 
 ### Using the free public servers responsibly
 These are community servers meant for light use. The code follows their rules, but read them before you share the app widely:
 
 - **Nominatim** ([policy](https://operations.osmfoundation.org/policies/nominatim/)): max 1 request per second (the ride service queues requests and caches results for an hour), an identifying `User-Agent` (**set `NOMINATIM_USER_AGENT` with your email**), and no search-as-you-type. So the search box searches when the user presses Enter or *Search*.
-- **OSM tiles** ([policy](https://operations.osmfoundation.org/policies/tiles/)): fine for development and small apps, with attribution (shown on the map). Heavy use needs your own tile server or a provider that permits it.
-- **OSRM demo server**: for light use, car routing only, no live traffic. To go beyond a demo, self-host OSRM with a regional OpenStreetMap extract and set `OSRM_URL`.
+- **Map tiles**: all three styles are free and need no key, with attribution shown on the map. OSM tiles ([policy](https://operations.osmfoundation.org/policies/tiles/)), CARTO's dark basemap (free for non-commercial use) and Esri's satellite imagery are meant for development and small apps. Heavy or commercial use needs your own tile server or a provider whose terms allow it.
+- **OSRM demo server**: for light use, car routing only, no live traffic. The live ETA makes at most one routing call per active ride every 5 seconds. To go beyond a demo, self-host OSRM with a regional OpenStreetMap extract and set `OSRM_URL`.
 - Self-hosting Nominatim, OSRM and a tile server is free software but needs your own server.
 
 > **Never commit real keys.** `.env` is git-ignored. A key pasted into a chat, issue or commit should be treated as leaked and rotated.
@@ -394,12 +394,12 @@ Try breaking it: stop the `payment` service and book a ride (you'll get a clean 
 | Admin screen covers driver approval only, no payouts | Dispute queue, analytics, payouts (Razorpay Route / Stripe Connect) |
 
 **What has been verified** (run in a sandbox against a real PostgreSQL 16 and Redis 7):
-- `npm test`: 32 unit and gateway tests (fare maths, surge and waiting caps, quote signatures, geo helpers, state machine, OSRM parsing, the Nominatim queue/cache, gateway authentication and header spoofing, SQL-injection guards of the DB helper).
-- `npm run smoke`: 31 end-to-end checks through the gateway on a real database: registration, login, admin approval, quote, booking, burn-once quotes, two-drivers-one-ride, OTP, GPS evidence, completion at exactly the quoted price, cash payment and ledger, driver wallet, ratings, automatic disputes, and access control between users.
+- `npm test`: 41 unit and gateway tests (driver ETA and its cache/fallback, fare maths, surge and waiting caps, quote signatures, geo helpers, state machine, OSRM parsing, the Nominatim queue/cache, gateway authentication and header spoofing, SQL-injection guards of the DB helper).
+- `npm run smoke`: 32 end-to-end checks through the gateway on a real database: registration, login, admin approval, quote, booking, burn-once quotes, two-drivers-one-ride, OTP, GPS evidence, completion at exactly the quoted price, cash payment and ledger, driver wallet, ratings, automatic disputes, and access control between users.
 - Extra scenario runs: surge needs the rider's consent, expired and tampered quotes are rejected, a capped waiting fee is added and an overcharge dispute still resolves correctly, the no-driver timeout, the signed payment webhook (wrong signature rejected, three concurrent replays settle only once), and a rider's websocket receiving live status and driver-location events.
-- The web app in a real browser: register, log in, search addresses, see fares and the surge notice, book, and land on the live ride page, with no browser errors.
+- The web app in a real browser: register, log in, search addresses, see fares and the surge notice, book, and land on the live ride page, with no browser errors. The ETA card and the "N min" bubble over the car update as the driver moves, the car stays inside the visible map, and the Dark / Light / Satellite buttons switch tile servers and attribution and are remembered after a reload.
 
-**What has not:** OSRM, Nominatim and the OpenStreetMap tile servers were not reachable from my sandbox, so those were replaced by small local fakes (the real servers' request format is covered by unit tests, but real addresses, real routes and map tiles are unseen). Razorpay and OpenRouter were never called (the webhook is tested with a self-signed payload; creating a real order needs your test keys). The Docker images were never built and `docker compose up` was never run here (the Compose file parses). The built-in `npm run smoke` is the quickest way to find out on your machine.
+**What has not:** the real OSRM, Nominatim and the OpenStreetMap, CARTO and Esri tile servers were not reachable from my sandbox, so I could not see how the maps actually look (only that each style requests the right tile server). OSRM and Nominatim were replaced by small local fakes (the real servers' request format is covered by unit tests, but real addresses, real routes and map tiles are unseen). Razorpay and OpenRouter were never called (the webhook is tested with a self-signed payload; creating a real order needs your test keys). The Docker images were never built and `docker compose up` was never run here (the Compose file parses). The built-in `npm run smoke` is the quickest way to find out on your machine.
 
 
 ---
@@ -418,7 +418,7 @@ Try breaking it: stop the `payment` service and book a ride (you'll get a clean 
 
 **How do you avoid fare disputes?** A signed, expiring, single-use quote with explicit surge consent. Evidence (events, GPS, consent time) decides disputes through rules. The LLM only writes the summary.
 
-**Why not call a routing API for live tracking?** It would be slow, rate-limited and wasteful. The driver's GPS goes over our own socket, and OSRM is called once per quote. Nominatim is called only when a user searches, through a 1 request/second queue with caching.
+**Why not call a routing API for live tracking?** It would be slow, rate-limited and wasteful. The driver's GPS goes over our own socket. OSRM is called once per quote, plus at most once every 5 seconds per active ride for the "arrives in N min" ETA (cached, refreshed early only if the driver moved 200 m, with a straight-line fallback if OSRM is down). Nominatim is called only when a user searches, through a 1 request/second queue with caching.
 
 **Why integers for money?** Floats round incorrectly. Paise as integers are exact.
 

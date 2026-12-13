@@ -158,6 +158,15 @@ async function main() {
     offers.some((o) => o.rideId === booked.id),
   );
   await must("accept", api("POST", `/rides/${booked.id}/accept`, { token: driver.token }));
+  const onTheWay = await must(
+    "ride view while driver is coming",
+    api("GET", `/rides/${booked.id}`, { token: rider.token }),
+  );
+  check(
+    'rider gets a live ETA ("driver arrives in N min")',
+    onTheWay.eta?.to === "pickup" && onTheWay.eta.minutes >= 0 && onTheWay.eta.distanceM >= 0,
+    JSON.stringify(onTheWay.eta),
+  );
   const raced = await api("POST", `/rides/${booked.id}/accept`, { token: driver.token });
   check("accepting twice is rejected (409)", raced.status === 409, `got ${raced.status}`);
   const skip = await api("POST", `/rides/${booked.id}/start`, { token: driver.token, body: { otp: "0000" } });

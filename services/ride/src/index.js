@@ -21,6 +21,7 @@ import {
   wrap,
 } from "@ridex/shared";
 import { db } from "./db.js";
+import { driverEta } from "./eta.js";
 import { ACTIVE, demandRatios, findNearbyDrivers } from "./matching.js";
 import { GeoBusyError, reversePlace, searchPlaces } from "./geo.js";
 
@@ -164,6 +165,7 @@ app.get(
             lng: presence?.lng ?? null,
           }
         : null,
+      eta: await driverEta(ride, presence).catch(() => null), // "driver arrives in 5 min"
       payment: payment ? { status: payment.status, amount: payment.amount } : null,
       rating,
     });
