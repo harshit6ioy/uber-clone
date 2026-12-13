@@ -93,4 +93,12 @@ describe("gateway", () => {
     expect((await get("/payments/order")).status).toBe(401);
     expect((await get("/health")).status).toBe(200);
   });
+  it("lets the sign-in routes (password, email code, Google) through without a token, and nothing near them", async () => {
+    for (const path of ["/auth/login", "/auth/register", "/auth/otp/request", "/auth/otp/verify", "/auth/google"])
+      expect((await fetch(base + path, { method: "POST", body: "{}" })).status, path).not.toBe(401);
+    expect((await get("/auth/me")).status).toBe(401);
+    expect((await fetch(base + "/auth/otp/other", { method: "POST", body: "{}" })).status).toBe(401);
+    expect((await fetch(base + "/auth/googlex", { method: "POST", body: "{}" })).status).toBe(401);
+    expect((await fetch(base + "/auth/otp/request", { method: "GET" })).status).toBe(401);
+  });
 });

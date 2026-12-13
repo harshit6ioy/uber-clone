@@ -18,15 +18,39 @@ const SECRETS = [
   "REALTIME_TOKEN_SECRET",
   "QUOTE_SIGNING_SECRET",
   "NEXTAUTH_SECRET",
+  "OTP_SECRET",
 ];
 
-function createEnv() {
-  if (fs.existsSync(envFile)) return console.log("✔ .env already exists, keeping it");
-  let text = fs.readFileSync(path.join(root, ".env.example"), "utf8");
+function fill(text) {
   for (const key of SECRETS)
     text = text.replace(new RegExp(`^${key}=.*$`, "m"), `${key}=${crypto.randomBytes(32).toString("hex")}`);
-  fs.writeFileSync(envFile, text);
-  console.log("✔ Created .env with fresh random secrets");
+  return text;
+}
+
+function createEnv() {
+  const example = fs.readFileSync(path.join(root, ".env.example"), "utf8");
+  if (!fs.existsSync(envFile)) {
+    fs.writeFileSync(envFile, fill(example));
+    return console.log("✔ Created .env with fresh random secrets");
+  }
+  // Upgrading: keep everything you already have, and only ADD settings that newer versions need.
+  const current = fs.readFileSync(envFile, "utf8");
+  const have = new Set([...current.matchAll(/^([A-Z0-9_]+)=/gm)].map((m) => m[1]));
+  const missing = [];
+  let block = [];
+  for (const line of fill(example).split("\n")) {
+    const key = /^([A-Z0-9_]+)=/.exec(line)?.[1];
+    if (key && !have.has(key)) {
+      missing.push(key);
+      block.push(line);
+    }
+  }
+  if (!missing.length) return console.log("✔ .env already exists and is up to date, keeping it");
+  fs.appendFileSync(
+    envFile,
+    `${current.endsWith("\n") ? "" : "\n"}\n# ===== Added by npm run setup (see .env.example for what each one does) =====\n${block.join("\n")}\n`,
+  );
+  console.log(`✔ .env kept, and ${missing.length} new setting(s) added: ${missing.join(", ")}`);
 }
 
 const canConnect = (port) =>

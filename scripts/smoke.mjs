@@ -26,7 +26,7 @@ const check = (name, cond, extra = "") => {
 };
 const step = (title) => console.log(`\n${title}`);
 
-async function api(method, path, { token, body, headers } = {}) {
+async function api(method, path, { token, body, headers } = {}, retried = false) {
   const res = await fetch(GATEWAY + path, {
     method,
     headers: {
@@ -36,8 +36,16 @@ async function api(method, path, { token, body, headers } = {}) {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  // The gateway allows 10 sign-in calls a minute per IP. A smoke run makes a few more than that on purpose,
+  // so wait for the window to reset (once) instead of failing.
+  if (res.status === 429 && path.startsWith("/auth/") && !retried) {
+    const wait = Math.min(65, Number(res.headers.get("retry-after")) || 61);
+    console.log(`  … sign-in rate limit reached, waiting ${wait}s (this is the gateway protecting itself)`);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+    return api(method, path, { token, body, headers }, true);
+  }
   const json = await res.json().catch(() => ({}));
-  return { status: res.status, data: json.data, error: json.error, json };
+  return { status: res.status, data: json.data, error: json.error, code: json.code, json };
 }
 
 async function must(label, p) {
@@ -60,32 +68,86 @@ async function main() {
   const riderCreds = { email: `rider_${tag}@test.dev`, password: "password123" };
   const driverCreds = { email: `driver_${tag}@test.dev`, password: "password123" };
 
-  step("1. Accounts");
-  await must(
-    "register rider",
-    api("POST", "/auth/register", { body: { name: "Test Rider", ...riderCreds, role: "RIDER" } }),
+  step("1. Accounts (email verification, passwordless code, passwords)");
+  // New accounts must prove they own the email. With OTP_DEV_ECHO=true the API returns the code (demo mode);
+  // otherwise this test cannot read your inbox and stops with a clear message.
+  const register = async (label, body) => {
+    const r = await api("POST", "/auth/register", { body });
+    if (r.status >= 400) {
+      console.log(`  ✖ ${label} -> HTTP ${r.status} ${JSON.stringify(r.error ?? r.json)}`);
+      throw new Error(`${label} failed`);
+    }
+    if (!r.data.devCode) {
+      console.error(
+        "\nThe auth service did not return the verification code, so the smoke test cannot finish sign-up.\n" +
+          "Set OTP_DEV_ECHO=true in .env (demo mode only, never on a public site) and restart npm run dev.",
+      );
+      process.exit(2);
+    }
+    return r.data;
+  };
+  const verifyEmail = (email, code, purpose = "SIGNUP") =>
+    api("POST", "/auth/otp/verify", { body: { email, code, purpose } });
+
+  const riderReg = await register("register rider", { name: "Test Rider", ...riderCreds, role: "RIDER" });
+  check("sign-up returns verificationRequired and no token", riderReg.verificationRequired === true && !riderReg.token);
+  const driverReg = await register("register driver", {
+    name: "Test Driver",
+    ...driverCreds,
+    role: "DRIVER",
+    vehicleType: "CAR",
+    vehicleNo: "DL01AB1234",
+    vehicleName: "Swift",
+  });
+  const unverified = await api("POST", "/auth/login", { body: riderCreds });
+  check(
+    "password login is refused until the email is verified (403)",
+    unverified.status === 403 && unverified.code === "EMAIL_NOT_VERIFIED",
+    `got ${unverified.status} ${unverified.code}`,
   );
-  await must(
-    "register driver",
-    api("POST", "/auth/register", {
-      body: {
-        name: "Test Driver",
-        ...driverCreds,
-        role: "DRIVER",
-        vehicleType: "CAR",
-        vehicleNo: "DL01AB1234",
-        vehicleName: "Swift",
-      },
-    }),
+  const wrongCode = await verifyEmail(riderCreds.email, riderReg.devCode === "000000" ? "111111" : "000000");
+  check(
+    "a wrong code is rejected (400)",
+    wrongCode.status === 400 && wrongCode.code === "OTP_INVALID",
+    `got ${wrongCode.status}`,
   );
+  const noLoginCode = await api("POST", "/auth/otp/verify", {
+    body: { email: riderCreds.email, code: riderReg.devCode, purpose: "LOGIN" },
+  });
+  check("a sign-up code cannot be used as a login code (400)", noLoginCode.status === 400, `got ${noLoginCode.status}`);
+  const rider = await must("verify rider email", verifyEmail(riderCreds.email, riderReg.devCode));
+  const driver = await must("verify driver email", verifyEmail(driverCreds.email, driverReg.devCode));
+  check("verifying the email signs the person in", !!(rider.token && driver.token) && rider.user.role === "RIDER");
+  const reuse = await verifyEmail(riderCreds.email, riderReg.devCode);
+  check("a code works only once", reuse.status === 400, `got ${reuse.status}`);
+
   const dup = await api("POST", "/auth/register", { body: { name: "Test Rider", ...riderCreds, role: "RIDER" } });
   check("duplicate email is rejected (409)", dup.status === 409, `got ${dup.status}`);
   const bad = await api("POST", "/auth/login", { body: { email: riderCreds.email, password: "wrong-password" } });
   check("wrong password is rejected (401)", bad.status === 401, `got ${bad.status}`);
-  const rider = await must("login rider", api("POST", "/auth/login", { body: riderCreds }));
-  const driver = await must("login driver", api("POST", "/auth/login", { body: driverCreds }));
+  const pw = await must("password login rider", api("POST", "/auth/login", { body: riderCreds }));
+  check("password login works once verified", !!pw.token);
+
+  const loginReq = await must(
+    "request login code",
+    api("POST", "/auth/otp/request", { body: { email: riderCreds.email, purpose: "LOGIN" } }),
+  );
+  const viaCode = await must("login with email code", verifyEmail(riderCreds.email, loginReq.devCode, "LOGIN"));
+  check("passwordless email-code login works", !!viaCode.token && viaCode.user.email === riderCreds.email);
+  const ghost = await must(
+    "request code for unknown email",
+    api("POST", "/auth/otp/request", { body: { email: `nobody_${tag}@test.dev`, purpose: "LOGIN" } }),
+  );
+  check("asking for a code never reveals whether an account exists", ghost.sent === true && !ghost.devCode);
+  const g = await api("POST", "/auth/google", { body: { idToken: "x".repeat(40) } });
+  check(
+    "Google sign-in rejects a forged token (not a gateway 401)",
+    [401, 503].includes(g.status) && !!g.code,
+    `got ${g.status} ${g.code}`,
+  );
+
   const admin = await must("login admin", api("POST", "/auth/login", { body: ADMIN }));
-  check("rider, driver and admin can log in", !!(rider.token && driver.token && admin.token));
+  check("rider, driver and admin can sign in", !!(rider.token && driver.token && admin.token));
 
   step("2. Gateway security");
   check("no token -> 401", (await api("GET", "/rides")).status === 401);
@@ -230,21 +292,18 @@ async function main() {
   );
   const dash2 = await must("driver status 2", api("GET", "/driver/status", { token: driver.token }));
   check("driver rating average updated (4)", Math.abs(dash2.rating - 4) < 0.001, `rating ${dash2.rating}`);
-  const stranger = await must(
-    "register stranger",
-    api("POST", "/auth/register", {
-      body: { name: "Other Rider", email: `other_${tag}@test.dev`, password: "password123", role: "RIDER" },
-    }),
-  );
-  const strangerLogin = await must(
-    "login stranger",
-    api("POST", "/auth/login", { body: { email: `other_${tag}@test.dev`, password: "password123" } }),
-  );
+  const strangerEmail = `other_${tag}@test.dev`;
+  const strangerReg = await register("register stranger", {
+    name: "Other Rider",
+    email: strangerEmail,
+    password: "password123",
+    role: "RIDER",
+  });
+  const strangerLogin = await must("verify stranger", verifyEmail(strangerEmail, strangerReg.devCode));
   check(
     "another rider cannot read this ride (403)",
     (await api("GET", `/rides/${booked.id}`, { token: strangerLogin.token })).status === 403,
   );
-  void stranger;
 
   step("8. Disputes (automatic, evidence based)");
   const d1 = await must(

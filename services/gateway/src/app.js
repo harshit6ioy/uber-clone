@@ -19,7 +19,14 @@ const ROUTES = [
 ];
 
 /** Routes callable without a JWT. Everything else needs a valid Bearer token. */
-const PUBLIC = new Set(["POST /auth/register", "POST /auth/login", "POST /payments/webhook"]);
+const PUBLIC = new Set([
+  "POST /auth/register",
+  "POST /auth/login",
+  "POST /auth/otp/request",
+  "POST /auth/otp/verify",
+  "POST /auth/google",
+  "POST /payments/webhook",
+]);
 const IDENTITY_HEADERS = ["x-user-id", "x-user-role", "x-user-name", "x-gateway-secret", "x-internal-secret"];
 
 export function buildGateway(cfg) {
@@ -30,7 +37,7 @@ export function buildGateway(cfg) {
   app.get("/health", (_req, res) => res.json({ ok: true, service: "gateway" }));
   // Rate limits: strict on credential endpoints, generous elsewhere.
   app.use(
-    ["/auth/login", "/auth/register"],
+    ["/auth/login", "/auth/register", "/auth/otp", "/auth/google"],
     rateLimit({
       windowMs: 60_000,
       limit: 10,

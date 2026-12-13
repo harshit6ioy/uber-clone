@@ -2,9 +2,11 @@ import crypto from "crypto";
 import { ZodError } from "zod";
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  /** `code` is an optional machine-readable reason the UI can react to (e.g. "EMAIL_NOT_VERIFIED"). */
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -60,7 +62,10 @@ export const internalOnly = (req, _res, next) => {
 };
 
 export function errorHandler(err, _req, res, _next) {
-  if (err instanceof HttpError) return res.status(err.status).json({ success: false, data: null, error: err.message });
+  if (err instanceof HttpError)
+    return res
+      .status(err.status)
+      .json({ success: false, data: null, error: err.message, ...(err.code ? { code: err.code } : {}) });
   if (err instanceof ZodError)
     return res.status(422).json({
       success: false,

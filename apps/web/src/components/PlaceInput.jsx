@@ -68,11 +68,12 @@ export default function PlaceInput({ placeholder, value, onSelect, onFocus, loca
 
   return (
     <div className="relative">
-      <div className="flex gap-1">
+      <div className="flex items-center gap-2">
         <input
           className="input"
           placeholder={placeholder}
           value={text}
+          aria-label={placeholder}
           onFocus={onFocus}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -82,23 +83,34 @@ export default function PlaceInput({ placeholder, value, onSelect, onFocus, loca
             }
           }}
         />
-        <button type="button" className="btn-ghost" disabled={busy} onClick={search}>
-          {busy ? "..." : "Search"}
+        <button type="button" className="btn-ghost !px-3.5" disabled={busy} onClick={search}>
+          {busy ? "…" : "Search"}
         </button>
         {locate && (
-          <button type="button" className="btn-ghost" disabled={busy} onClick={useMyLocation} title="Use my location">
+          <button
+            type="button"
+            className="btn-ghost !px-3"
+            disabled={busy}
+            onClick={useMyLocation}
+            title="Use my location"
+            aria-label="Use my location"
+          >
             📍
           </button>
         )}
       </div>
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-1.5 text-xs text-alert">
+          {error}
+        </p>
+      )}
       {results.length > 0 && (
-        <ul className="absolute z-[1000] mt-1 max-h-56 w-full overflow-auto rounded-lg border bg-white text-sm shadow-lg">
+        <ul className="absolute z-[1000] mt-1.5 max-h-60 w-full overflow-auto rounded-xl border border-line-strong bg-surface-raised py-1 text-sm shadow-2xl shadow-black/50">
           {results.map((r, i) => (
             <li key={`${r.lat},${r.lng},${i}`}>
               <button
                 type="button"
-                className="block w-full px-3 py-2 text-left hover:bg-neutral-100"
+                className="block w-full px-4 py-2.5 text-left text-snow hover:bg-surface"
                 onClick={() => pick(r)}
               >
                 {r.address}
