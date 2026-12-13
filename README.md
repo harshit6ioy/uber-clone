@@ -6,6 +6,33 @@ A ride-hailing platform split into five backend services behind an API gateway. 
 
 ---
 
+## ⚡ Quick Start (run it on your computer)
+
+You need **Node.js 20+** and **Docker** (Docker only runs the database and Redis for you). No API keys are required to start: maps are free (OpenStreetMap) and **cash payments work out of the box**.
+
+```bash
+git clone https://github.com/harshit6ioy/uber-clone.git
+cd uber-clone
+
+npm install        # 1. install everything
+npm run infra      # 2. start PostgreSQL + Redis in Docker
+npm run setup      # 3. creates .env (random secrets), generates Prisma clients, creates tables
+npm run dev        # 4. starts all 6 processes (auth, ride, payment, realtime, gateway, web)
+```
+
+Open **http://localhost:3000**. Admin login: `admin@ridex.dev` / `admin12345`.
+
+**Try it:** sign up as a driver, approve them in `/admin`, go online, then sign up as a rider in another browser (or incognito) and book a ride. Full steps are in [Testing the Full Flow](#13-testing-the-full-flow).
+
+Optional, add later in `.env`: `NOMINATIM_USER_AGENT` (put your email, the map search service asks for it), `RAZORPAY_*` keys for online payments (test mode), and `OPENROUTER_API_KEY` for AI fare explanations.
+
+**Problems?**
+- *"Could not reach PostgreSQL/Redis"*: run `npm run infra` and make sure Docker is running. If you already have Postgres or Redis installed, create the databases `authdb`, `ridedb`, `paydb` (see `infra/init-db.sql`) and run `npm run setup` again.
+- *Port already in use*: stop whatever uses 3000, 4000-4004, 5432 or 6379.
+- Stop the database and Redis with `npm run infra:stop`.
+
+---
+
 ## Table of Contents
 1. [Architecture](#1-architecture)
 2. [The Services](#2-the-services)
@@ -307,29 +334,22 @@ These are community servers meant for light use. The code follows their rules, b
 
 ## 12. Running It
 
-### Option A: Docker Compose (everything)
+### Option A: Local processes (recommended for development)
+Follow the [Quick Start](#-quick-start-run-it-on-your-computer). The commands:
+
+| Command | What it does |
+|---|---|
+| `npm run infra` / `npm run infra:stop` | Start / stop PostgreSQL and Redis in Docker |
+| `npm run setup` | Create `.env`, generate Prisma clients, create tables (safe to re-run) |
+| `npm run dev` | Run all six processes in one terminal, with colored logs. Code changes reload automatically |
+| `npm run dev:auth` (or `dev:ride`, `dev:payment`, `dev:realtime`, `dev:gateway`, `dev:web`) | Run one process on its own |
+
+### Option B: Docker Compose (everything in containers)
 ```bash
-cp .env.example .env     # fill in the secrets and keys
+npm run setup -- --env-only   # creates .env with random secrets
 docker compose up --build
 ```
 Open http://localhost:3000. The admin is `admin@ridex.dev` / `admin12345` (set `ADMIN_EMAIL` / `ADMIN_PASSWORD` to change it). Tables are created on start and pricing rules and the admin are seeded automatically.
-
-### Option B: Local processes
-Needs Node 20+, PostgreSQL (databases `authdb`, `ridedb`, `paydb`; `infra/init-db.sql` creates them) and Redis.
-```bash
-cp .env.example .env
-npm install
-npm run prisma:generate     # generates a client for each service
-npm run db:push             # creates tables for each service
-
-# one terminal each
-npm run dev:auth
-npm run dev:ride
-npm run dev:payment
-npm run dev:realtime
-npm run dev:gateway
-npm run dev:web             # http://localhost:3000
-```
 
 `npm test` runs the unit and gateway tests. `npm run format` formats the code with Prettier.
 

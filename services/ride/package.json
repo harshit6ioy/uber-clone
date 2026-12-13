@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "prisma:generate": "prisma generate && node ../../infra/ensure-cjs.js .",
-    "db:push": "prisma db push --skip-generate"
+    "prisma:generate": "node ../../infra/with-env.js npx prisma generate && node ../../infra/ensure-cjs.js .",
+    "db:push": "node ../../infra/with-env.js npx prisma db push --skip-generate"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

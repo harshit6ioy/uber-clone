@@ -7,6 +7,10 @@
     "packages/*"
   ],
   "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "infra": "docker compose up -d postgres redis",
+    "infra:stop": "docker compose stop postgres redis",
+    "dev": "concurrently -k -n auth,ride,payment,realtime,gateway,web -c yellow,blue,green,magenta,cyan,white \"npm:dev:auth\" \"npm:dev:ride\" \"npm:dev:payment\" \"npm:dev:realtime\" \"npm:dev:gateway\" \"npm:dev:web\"",
     "dev:web": "npm run dev -w apps/web",
     "dev:gateway": "npm run dev -w services/gateway",
     "dev:auth": "npm run dev -w services/auth",
@@ -20,7 +24,9 @@
   },
   "devDependencies": {
     "vitest": "^2.1.2",
-    "prettier": "^3.3.3"
+    "prettier": "^3.3.3",
+    "concurrently": "^9.0.1",
+    "dotenv": "^16.4.5"
   },
   "engines": {
     "node": ">=20"
