@@ -1,6 +1,6 @@
 FROM node:20-slim
 WORKDIR /app
-COPY package.json package-lock.json tsconfig.base.json ./
+COPY package.json package-lock.json ./
 COPY apps/web ./apps/web
 COPY packages ./packages
 COPY services/gateway/package.json ./services/gateway/package.json

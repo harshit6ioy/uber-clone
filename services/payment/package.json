@@ -3,11 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts",
-    "prisma:generate": "prisma generate",
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "prisma:generate": "prisma generate && node ../../infra/ensure-cjs.js .",
     "db:push": "prisma db push --skip-generate"
   },
-  "dependencies": { "@prisma/client": "^5.22.0", "@ridex/shared": "*", "express": "^4.21.0", "razorpay": "^2.9.4", "zod": "^3.23.8" },
-  "devDependencies": { "prisma": "^5.22.0" }
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "@ridex/shared": "*",
+    "express": "^4.21.0",
+    "razorpay": "^2.9.4",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "prisma": "^5.22.0"
+  },
+  "type": "module"
 }

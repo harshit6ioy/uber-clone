@@ -252,6 +252,8 @@ Public URL = `http://localhost:3000/api/<path>` (web) or `http://localhost:4000/
 
 ## 10. Project Structure
 
+Everything is plain JavaScript (ES modules for the services, JSX for the web app).
+
 ```
 apps/web/            Next.js UI + server-side proxy to the gateway (no database)
 services/
@@ -262,6 +264,7 @@ services/
   realtime/          socket.io + Redis subscriber
 packages/shared/     http helpers (auth middleware, errors, service calls), Redis bus, fare maths, geo, state machine (+ tests)
 infra/init-db.sql    creates one database per service
+infra/ensure-cjs.js  marks the generated Prisma client as CommonJS (our services are ES modules)
 Dockerfile.service   one image recipe for every backend service
 docker-compose.yml   runs postgres, redis, 5 services and the web app
 ```
@@ -310,7 +313,7 @@ npm run dev:gateway
 npm run dev:web             # http://localhost:3000
 ```
 
-`npm test` runs the unit and gateway tests. `npm run typecheck` checks every package.
+`npm test` runs the unit and gateway tests. `npm run format` formats the code with Prettier.
 
 ---
 
@@ -338,14 +341,15 @@ Try breaking it: stop the `payment` service and book a ride (you'll get a clean 
 | Redis pub/sub is **not durable**: an event is lost if the subscriber is down. Mitigated for payments by rebuilding from the ride service on demand | Redis Streams, RabbitMQ or Kafka with retries, plus the **outbox pattern** |
 | Booking burns the quote in the payment service, then creates the ride. If ride creation fails, the quote is lost (rider simply re-quotes). No distributed transaction or saga | Saga with compensation, or a reservation step |
 | Services share one Postgres server (separate databases) and `prisma db push` instead of migrations | Separate instances, versioned migrations |
-| Backend images run TypeScript with `tsx` and install the whole workspace | Compile and prune per service |
+| Backend images install the whole workspace | Install and prune only what each service needs |
+| Plain JavaScript, so there are no compile-time type checks. Request bodies are validated at runtime with Zod | Add TypeScript or JSDoc types for safer refactoring |
 | Realtime is one instance. Websockets connect directly to it | Several instances with the Redis adapter, sticky sessions |
 | Driver position in PostgreSQL, Haversine over online drivers | Redis GEO or H3 cells |
 | No distributed tracing (a request id is added by the gateway but not propagated or logged) | OpenTelemetry |
 | No service discovery, circuit breakers or retries beyond a timeout | Service mesh or a client library with circuit breaking |
 | Admin screen covers driver approval only, no payouts | Dispute queue, analytics, payouts (Razorpay Route / Stripe Connect) |
 
-**What has been verified:** unit tests for fare maths, surge and waiting caps, quote signatures, geo helpers and the state machine; gateway integration tests for authentication and header spoofing; TypeScript checks; and the Compose file parses. **What has not:** the services have not been run against live PostgreSQL, Redis, Google, Razorpay or OpenRouter, and the Docker images have not been built. Expect small bugs on the first run.
+**What has been verified:** unit tests for fare maths, surge and waiting caps, quote signatures, geo helpers and the state machine; gateway integration tests for authentication and header spoofing; the gateway and realtime services start under plain `node`; auth, ride and payment start and enforce their gateway/internal secrets when run against a stubbed database client; the Next.js production build succeeds; and the Compose file parses. **What has not:** the services have not been run against live PostgreSQL, Redis, Google, Razorpay or OpenRouter, the real Prisma client has not been generated here, and the Docker images have not been built. Expect small bugs on the first run.
 
 ---
 
