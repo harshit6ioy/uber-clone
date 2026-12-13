@@ -1,6 +1,6 @@
 /**
  * OpenRouter = an LLM gateway. It does NOT compute routes.
- * Real routing/ETA comes from the Google Routes API. We use the LLM only for
+ * Real routing and distance come from OSRM (OpenStreetMap). We use the LLM only for
  * language tasks: explaining a fare/surge to the rider and summarising disputes.
  * Every call is optional: if the key is missing or the call fails we return a
  * deterministic fallback so the core flow never depends on the LLM.
@@ -38,7 +38,7 @@ export async function askLLM(system, user, fallback) {
 export function explainFare(data) {
   const fallback =
     data.surgeMultiplier > 1
-      ? `Fare includes a ${data.surgeMultiplier}x multiplier due to high demand or heavy traffic. The price is locked once you book.`
+      ? `Fare includes a ${data.surgeMultiplier}x multiplier due to high demand. The price is locked once you book.`
       : `Fare is based on ${data.distanceKm.toFixed(1)} km and about ${Math.round(data.durationMin)} min. The price is locked once you book.`;
   return askLLM(
     "You explain ride fares to riders in 2 short, friendly sentences. Mention that the price is locked once booked. Never invent numbers.",

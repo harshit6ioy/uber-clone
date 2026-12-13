@@ -10,9 +10,9 @@ COPY services/payment/package.json ./services/payment/package.json
 COPY services/realtime/package.json ./services/realtime/package.json
 RUN npm ci --no-audit --no-fund
 # NEXT_PUBLIC_* values are baked into the browser bundle at build time
-ARG NEXT_PUBLIC_GOOGLE_MAPS_KEY
+ARG NEXT_PUBLIC_TILE_URL
 ARG NEXT_PUBLIC_SOCKET_URL
-ENV NEXT_PUBLIC_GOOGLE_MAPS_KEY=$NEXT_PUBLIC_GOOGLE_MAPS_KEY NEXT_PUBLIC_SOCKET_URL=$NEXT_PUBLIC_SOCKET_URL
+ENV NEXT_PUBLIC_TILE_URL=$NEXT_PUBLIC_TILE_URL NEXT_PUBLIC_SOCKET_URL=$NEXT_PUBLIC_SOCKET_URL
 RUN npm run build -w apps/web
 EXPOSE 3000
 CMD ["npm", "run", "start", "-w", "apps/web"]

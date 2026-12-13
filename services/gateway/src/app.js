@@ -11,6 +11,7 @@ const ROUTES = [
   { prefix: "/admin", service: "auth" },
   { prefix: "/rides", service: "ride" },
   { prefix: "/driver", service: "ride" },
+  { prefix: "/geo", service: "ride" },
   { prefix: "/fare", service: "payment" },
   { prefix: "/payments", service: "payment" },
   { prefix: "/disputes", service: "payment" },

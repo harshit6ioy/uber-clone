@@ -17,7 +17,7 @@ import {
   wrap,
 } from "@ridex/shared";
 import { prisma } from "./db.js";
-import { computeRoute } from "./googleRoutes.js";
+import { computeRoute } from "./osrm.js";
 import { explainFare } from "./openrouter.js";
 import { getRazorpay, verifyCheckoutSignature, verifyWebhookSignature } from "./razorpay.js";
 import { ensurePayment, settle, walletBalance } from "./settle.js";
@@ -74,7 +74,7 @@ app.post(
     const { pickup, drop } = z.object({ pickup: point, drop: point }).parse(req.body);
     const route = await computeRoute(pickup, drop).catch((e) => {
       console.error(e);
-      throw new HttpError(502, "Could not compute route. Check the Google Routes key.");
+      throw new HttpError(502, "Could not compute a route between these points. Try different locations.");
     });
     const rules = await prisma.pricingRule.findMany();
     if (!rules.length) throw new HttpError(500, "Pricing rules not seeded");
@@ -126,7 +126,6 @@ app.post(
       durationMin: route.durationSec / 60,
       surgeMultiplier: Math.max(...quotes.map((q) => q.surgeMultiplier)),
       totalRupees: quotes[0].total / 100,
-      trafficDelayPct: Math.round((route.durationSec / route.staticDurationSec - 1) * 100),
     });
     ok(res, {
       route: { distanceM: route.distanceM, durationSec: route.durationSec, polyline: route.polyline },

@@ -45,7 +45,7 @@ describe("quote signature", () => {
 });
 describe("geo and state machine", () => {
   it("haversine ~ 111 km per degree latitude", () => expect(haversineKm(0, 0, 1, 0)).toBeGreaterThan(110));
-  it("decodes a Google polyline", () => {
+  it("decodes an encoded polyline", () => {
     const pts = decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@");
     expect(pts[0][0]).toBeCloseTo(38.5, 1);
     expect(pts).toHaveLength(3);

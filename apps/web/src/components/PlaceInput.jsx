@@ -1,34 +1,112 @@
 "use client";
-import { useEffect, useRef } from "react";
-import { APIProvider, useMapsLibrary } from "@vis.gl/react-google-maps";
+import { useEffect, useState } from "react";
 
-const KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ?? "";
+/**
+ * Address search with Nominatim (OpenStreetMap), through our backend.
+ * Nominatim's policy forbids search-as-you-type, so it searches when the user presses Enter or the Search button.
+ * `value` is the chosen place ({lat,lng,address}); `locate` adds a "use my location" button.
+ */
+export default function PlaceInput({ placeholder, value, onSelect, onFocus, locate = false }) {
+  const [text, setText] = useState("");
+  const [results, setResults] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-function Inner({ placeholder, onSelect }) {
-  const ref = useRef(null);
-  const places = useMapsLibrary("places");
+  // Show the chosen place (also when it was set by clicking the map).
   useEffect(() => {
-    if (!places || !ref.current) return;
-    const ac = new places.Autocomplete(ref.current, { fields: ["geometry", "formatted_address", "name"] });
-    const l = ac.addListener("place_changed", () => {
-      const p = ac.getPlace();
-      if (!p.geometry?.location) return;
-      onSelect({
-        lat: p.geometry.location.lat(),
-        lng: p.geometry.location.lng(),
-        address: p.formatted_address ?? p.name ?? "",
-      });
-    });
-    return () => l.remove();
-  }, [places, onSelect]);
-  return <input ref={ref} className="input" placeholder={placeholder} />;
-}
+    if (value?.address) setText(value.address);
+  }, [value]);
 
-export default function PlaceInput(props) {
-  if (!KEY) return <input className="input" disabled placeholder="Google Maps key missing" />;
+  async function search() {
+    const q = text.trim();
+    if (q.length < 3) return setError("Type at least 3 characters, then press Enter");
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/geo/search?q=${encodeURIComponent(q)}`);
+      const json = await res.json();
+      if (!json.success) setError(json.error);
+      else if (json.data.length === 0) setError("No places found. Try a more specific address.");
+      setResults(json.success ? json.data : []);
+    } catch {
+      setError("Search failed. Check your connection.");
+    }
+    setBusy(false);
+  }
+
+  function pick(place) {
+    setResults([]);
+    setError("");
+    setText(place.address);
+    onSelect(place);
+  }
+
+  function useMyLocation() {
+    if (!navigator.geolocation) return setError("Location is not supported in this browser");
+    setBusy(true);
+    setError("");
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude: lat, longitude: lng } = pos.coords;
+          const res = await fetch(`/api/geo/reverse?lat=${lat}&lng=${lng}`);
+          const json = await res.json();
+          if (json.success) pick(json.data);
+          else setError(json.error);
+        } catch {
+          setError("Could not read your location");
+        }
+        setBusy(false);
+      },
+      () => {
+        setError("Location permission denied");
+        setBusy(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  }
+
   return (
-    <APIProvider apiKey={KEY} libraries={["places"]}>
-      <Inner {...props} />
-    </APIProvider>
+    <div className="relative">
+      <div className="flex gap-1">
+        <input
+          className="input"
+          placeholder={placeholder}
+          value={text}
+          onFocus={onFocus}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              search();
+            }
+          }}
+        />
+        <button type="button" className="btn-ghost" disabled={busy} onClick={search}>
+          {busy ? "..." : "Search"}
+        </button>
+        {locate && (
+          <button type="button" className="btn-ghost" disabled={busy} onClick={useMyLocation} title="Use my location">
+            📍
+          </button>
+        )}
+      </div>
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {results.length > 0 && (
+        <ul className="absolute z-[1000] mt-1 max-h-56 w-full overflow-auto rounded-lg border bg-white text-sm shadow-lg">
+          {results.map((r, i) => (
+            <li key={`${r.lat},${r.lng},${i}`}>
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left hover:bg-neutral-100"
+                onClick={() => pick(r)}
+              >
+                {r.address}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

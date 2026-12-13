@@ -14,7 +14,7 @@ export function minDistanceToPathKm(lat, lng, path) {
   return min;
 }
 
-/** Decode a Google encoded polyline into [lat,lng] pairs. */
+/** Decode an encoded polyline (the format OSRM returns) into [lat,lng] pairs. */
 export function decodePolyline(encoded) {
   const out = [];
   let index = 0,

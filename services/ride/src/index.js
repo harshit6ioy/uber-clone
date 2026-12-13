@@ -21,6 +21,7 @@ import {
 } from "@ridex/shared";
 import { prisma } from "./db.js";
 import { ACTIVE, demandRatios, findNearbyDrivers } from "./matching.js";
+import { GeoBusyError, reversePlace, searchPlaces } from "./geo.js";
 
 const app = express();
 
@@ -385,6 +386,34 @@ app.post(
     });
     await notifyRide(ride, "COMPLETED", { finalFare: total });
     ok(res, { status: "COMPLETED", finalFare: total, waitFee });
+  }),
+);
+
+// ---------------- Geocoding (Nominatim / OpenStreetMap) ----------------
+const geoErrors = (e) => {
+  if (e instanceof GeoBusyError) throw new HttpError(429, e.message);
+  console.error(e);
+  throw new HttpError(502, "Address search is unavailable right now");
+};
+
+app.get(
+  "/geo/search",
+  anyUser,
+  wrap(async (req, res) => {
+    const { q } = z.object({ q: z.string().trim().min(3).max(200) }).parse(req.query);
+    ok(res, await searchPlaces(q).catch(geoErrors));
+  }),
+);
+
+app.get(
+  "/geo/reverse",
+  anyUser,
+  wrap(async (req, res) => {
+    const { lat: la, lng: lo } = z
+      .object({ lat: z.coerce.number().min(-90).max(90), lng: z.coerce.number().min(-180).max(180) })
+      .parse(req.query);
+    const place = await reversePlace(la, lo).catch(geoErrors);
+    ok(res, place ?? { lat: la, lng: lo, address: `${la.toFixed(5)}, ${lo.toFixed(5)}` });
   }),
 );
 

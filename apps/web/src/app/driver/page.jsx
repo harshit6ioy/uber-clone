@@ -82,6 +82,12 @@ export default function Driver() {
   }
   if (!info) return <p>{msg || "Loading..."}</p>;
   const q = ride?.quote;
+  // Where the driver is heading: the pickup until the trip starts, then the drop-off.
+  const dest = q
+    ? ride.status === "STARTED"
+      ? { lat: q.dropLat, lng: q.dropLng }
+      : { lat: q.pickupLat, lng: q.pickupLng }
+    : null;
   return (
     <div className="mx-auto max-w-lg space-y-3">
       <div className="card flex items-center justify-between">
@@ -113,9 +119,9 @@ export default function Driver() {
             className="text-sm underline"
             target="_blank"
             rel="noreferrer"
-            href={`https://www.google.com/maps/dir/?api=1&destination=${ride.status === "STARTED" ? `${q.dropLat},${q.dropLng}` : `${q.pickupLat},${q.pickupLng}`}`}
+            href={`https://www.openstreetmap.org/?mlat=${dest.lat}&mlon=${dest.lng}#map=16/${dest.lat}/${dest.lng}`}
           >
-            Open navigation
+            Show destination on map
           </a>
           {ride.status === "ACCEPTED" && (
             <button className="btn w-full" onClick={() => step("arrived")}>

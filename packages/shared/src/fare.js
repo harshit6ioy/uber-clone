@@ -4,7 +4,10 @@ const BOOKING_FEE = 500; // ₹5
 
 export const MAX_SURGE = 2;
 
-/** Surge from demand/supply AND traffic delay, smoothed in 0.25 steps and capped. */
+/**
+ * Surge from demand/supply, smoothed in 0.25 steps and capped. A traffic term also applies when the routing
+ * provider reports a slower-than-free-flow duration (OSRM does not, so it stays 1 unless you plug in traffic data).
+ */
 export function computeSurge(demandRatio = 1, durationSec, staticDurationSec) {
   const demand = demandRatio > 2 ? 1 + Math.min((demandRatio - 2) * 0.25, 0.75) : 1;
   const trafficRatio = staticDurationSec > 0 ? durationSec / staticDurationSec : 1;

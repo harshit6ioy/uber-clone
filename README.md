@@ -51,7 +51,9 @@ flowchart LR
     BUS -. ride.completed .-> P
     BUS -. driver.status_changed .-> R
 
-    P --> GM[Google Routes API]
+    P --> OSRM[OSRM routing]
+    R --> NOM[Nominatim search]
+    B -.->|map tiles| OSM[OpenStreetMap tiles]
     P --> RZ[Razorpay]
     P --> OR[OpenRouter LLM]
 ```
@@ -68,8 +70,8 @@ flowchart LR
 |---|---|---|---|
 | **gateway** | 4000 | nothing | Verifies the JWT, strips spoofed headers, rate limits, routes requests by URL prefix |
 | **auth** | 4001 | `authdb`: users, driver profiles | Register, login (issues the JWT), driver approval, user/driver lookups |
-| **ride** | 4002 | `ridedb`: rides, events, GPS breadcrumbs, ratings, driver presence | Booking, matching, ride state machine, driver location, ride history, no-driver timeout |
-| **payment** | 4003 | `paydb`: pricing rules, quotes, payments, ledger, disputes | Signed fare quotes (Google Routes), Razorpay, settlement and commission, dispute auto-resolution |
+| **ride** | 4002 | `ridedb`: rides, events, GPS breadcrumbs, ratings, driver presence | Booking, matching, ride state machine, driver location, ride history, no-driver timeout, address search (Nominatim) |
+| **payment** | 4003 | `paydb`: pricing rules, quotes, payments, ledger, disputes | Signed fare quotes (route from OSRM), Razorpay, settlement and commission, dispute auto-resolution |
 | **realtime** | 4004 | nothing | WebSocket server, short-lived socket tokens, fans out events published on Redis |
 | **web** | 3000 | nothing (no database) | UI and a server-side proxy to the gateway |
 
@@ -181,12 +183,13 @@ Every transition is a conditional update (`WHERE status = <expected>`), so dupli
 Most disputes happen when the price changes after the rider agreed. RideX **locks the price before the ride and records evidence during it.**
 
 ### Signed quote
-`POST /fare/quote` makes **one** Google Routes call and creates a signed `FareQuote` per vehicle type. Each stores the breakdown, the pricing version and an HMAC signature. On booking, the ride service asks the payment service to consume it: signature, owner, expiry, single use and surge consent are all checked server-side.
+`POST /fare/quote` makes **one** OSRM routing call and creates a signed `FareQuote` per vehicle type. Each stores the breakdown, the pricing version and an HMAC signature. On booking, the ride service asks the payment service to consume it: signature, owner, expiry, single use and surge consent are all checked server-side.
 
 | Situation | Rule |
 |---|---|
 | Traffic worsens after booking | Rider still pays the quoted fare |
-| Heavy traffic or high demand before booking | Reflected in the quote (traffic-aware duration and a surge step, capped at 2x) |
+| High demand before booking | Reflected in the quote as a surge step (0.25 increments, capped at 2x) |
+| Live traffic | **Not modelled.** OSRM gives a free-flow travel time, so the ETA is an estimate and traffic never changes the price |
 | Surge above 1x | Rider must tick a consent box. Booking is refused without it, and the time is stored |
 | Driver takes a detour | Fare does not increase, rider can dispute |
 | Rider makes the driver wait | Waiting fee after 3 min at ₹2/min, capped at +20% of the quote |
@@ -208,7 +211,7 @@ A rider can dispute within 48 hours (max 2 per ride). The payment service fetche
 | OTHER, too little GPS data, or refund call failed | | Sent to admin review |
 
 ### Why OpenRouter does not do routing
-OpenRouter is an LLM gateway and cannot compute a road route. Distance and traffic ETA come from the **Google Routes API**. The LLM is used only to explain a fare in plain words and summarise a dispute. If the key is missing or the call fails, a fixed sentence is used.
+OpenRouter is an LLM gateway and cannot compute a road route. Distance, route and travel time come from **OSRM** (OpenStreetMap data). The LLM is used only to explain a fare in plain words and summarise a dispute. If the key is missing or the call fails, a fixed sentence is used.
 
 ---
 
@@ -247,6 +250,8 @@ Public URL = `http://localhost:3000/api/<path>` (web) or `http://localhost:4000/
 | POST | `/payments/webhook` | Razorpay (signature) | payment |
 | POST | `/disputes` | Rider | payment |
 | GET | `/realtime/token` | Any | realtime |
+| GET | `/geo/search?q=` | Any | ride |
+| GET | `/geo/reverse?lat=&lng=` | Any | ride |
 
 ---
 
@@ -260,7 +265,7 @@ services/
   gateway/           JWT verification, header sanitising, rate limit, routing  (+ tests)
   auth/              prisma/schema.prisma, register/login/admin, internal lookups
   ride/              prisma/schema.prisma, booking, matching, state machine, driver presence
-  payment/           prisma/schema.prisma, quotes, payments, ledger, disputes, Google/OpenRouter/Razorpay
+  payment/           prisma/schema.prisma, quotes, payments, ledger, disputes, OSRM/OpenRouter/Razorpay
   realtime/          socket.io + Redis subscriber
 packages/shared/     http helpers (auth middleware, errors, service calls), Redis bus, fare maths, geo, state machine (+ tests)
 infra/init-db.sql    creates one database per service
@@ -276,12 +281,25 @@ docker-compose.yml   runs postgres, redis, 5 services and the web app
 | Key | Where | Notes |
 |---|---|---|
 | `JWT_SECRET`, `GATEWAY_SECRET`, `INTERNAL_SECRET`, `REALTIME_TOKEN_SECRET`, `QUOTE_SIGNING_SECRET`, `NEXTAUTH_SECRET` | `openssl rand -hex 32` each | Use a different value for each |
-| `NEXT_PUBLIC_GOOGLE_MAPS_KEY` | Google Cloud | Maps JavaScript API + Places API, restrict by HTTP referrer |
-| `GOOGLE_MAPS_SERVER_KEY` | Google Cloud | Routes API, restrict by API. Used only by the payment service |
 | `OPENROUTER_API_KEY` | openrouter.ai/keys | Optional |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay dashboard, **Test mode** | `rzp_test_...`, no KYC. Webhook URL: `<gateway>/payments/webhook` |
 
-Google Maps Platform needs a billing account even for the free monthly allowance. Set a budget alert and daily quotas, and check the current pricing page.
+**Maps need no API keys and no billing account.** The map stack is free and open source:
+
+| Need | Tool | Config (all optional) |
+|---|---|---|
+| Interactive map | **Leaflet** (`react-leaflet`) | |
+| Map tiles | **OpenStreetMap** | `NEXT_PUBLIC_TILE_URL` |
+| Address search and reverse geocoding | **Nominatim** (ride service) | `NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_EMAIL`, `NOMINATIM_COUNTRY_CODES` |
+| Route, distance, travel time | **OSRM** (payment service) | `OSRM_URL` |
+
+### Using the free public servers responsibly
+These are community servers meant for light use. The code follows their rules, but read them before you share the app widely:
+
+- **Nominatim** ([policy](https://operations.osmfoundation.org/policies/nominatim/)): max 1 request per second (the ride service queues requests and caches results for an hour), an identifying `User-Agent` (**set `NOMINATIM_USER_AGENT` with your email**), and no search-as-you-type. So the search box searches when the user presses Enter or *Search*.
+- **OSM tiles** ([policy](https://operations.osmfoundation.org/policies/tiles/)): fine for development and small apps, with attribution (shown on the map). Heavy use needs your own tile server or a provider that permits it.
+- **OSRM demo server**: for light use, car routing only, no live traffic. To go beyond a demo, self-host OSRM with a regional OpenStreetMap extract and set `OSRM_URL`.
+- Self-hosting Nominatim, OSRM and a tile server is free software but needs your own server.
 
 > **Never commit real keys.** `.env` is git-ignored. A key pasted into a chat, issue or commit should be treated as leaked and rotated.
 
@@ -345,11 +363,12 @@ Try breaking it: stop the `payment` service and book a ride (you'll get a clean 
 | Plain JavaScript, so there are no compile-time type checks. Request bodies are validated at runtime with Zod | Add TypeScript or JSDoc types for safer refactoring |
 | Realtime is one instance. Websockets connect directly to it | Several instances with the Redis adapter, sticky sessions |
 | Driver position in PostgreSQL, Haversine over online drivers | Redis GEO or H3 cells |
+| Free public OSM servers (Nominatim, OSRM demo, tiles) have usage limits and no SLA. OSRM has no live traffic | Self-host them or use a paid provider |
 | No distributed tracing (a request id is added by the gateway but not propagated or logged) | OpenTelemetry |
 | No service discovery, circuit breakers or retries beyond a timeout | Service mesh or a client library with circuit breaking |
 | Admin screen covers driver approval only, no payouts | Dispute queue, analytics, payouts (Razorpay Route / Stripe Connect) |
 
-**What has been verified:** unit tests for fare maths, surge and waiting caps, quote signatures, geo helpers and the state machine; gateway integration tests for authentication and header spoofing; the gateway and realtime services start under plain `node`; auth, ride and payment start and enforce their gateway/internal secrets when run against a stubbed database client; the Next.js production build succeeds; and the Compose file parses. **What has not:** the services have not been run against live PostgreSQL, Redis, Google, Razorpay or OpenRouter, the real Prisma client has not been generated here, and the Docker images have not been built. Expect small bugs on the first run.
+**What has been verified:** unit tests for OSRM route parsing and the Nominatim client (1 request/second queue, caching, overload), a real-browser render of the Leaflet map (pins, route line, click events, attribution), fare maths, surge and waiting caps, quote signatures, geo helpers and the state machine; gateway integration tests for authentication and header spoofing; the gateway and realtime services start under plain `node`; auth, ride and payment start and enforce their gateway/internal secrets when run against a stubbed database client; the Next.js production build succeeds; and the Compose file parses. **What has not:** the services have not been run against live PostgreSQL, Redis, OSRM, Nominatim, Razorpay or OpenRouter, the real Prisma client has not been generated here, the OpenStreetMap servers were not reachable from my sandbox (the OSRM and Nominatim code is tested against fake servers and the map against a local page, so map tiles and real address results are unseen), and the Docker images have not been built. Expect small bugs on the first run.
 
 ---
 
@@ -367,7 +386,7 @@ Try breaking it: stop the `payment` service and book a ride (you'll get a clean 
 
 **How do you avoid fare disputes?** A signed, expiring, single-use quote with explicit surge consent. Evidence (events, GPS, consent time) decides disputes through rules. The LLM only writes the summary.
 
-**Why not call Google for live tracking?** It would be slow and costly. The driver's GPS goes over our own socket, and Google is called once per quote.
+**Why not call a routing API for live tracking?** It would be slow, rate-limited and wasteful. The driver's GPS goes over our own socket, and OSRM is called once per quote. Nominatim is called only when a user searches, through a 1 request/second queue with caching.
 
 **Why integers for money?** Floats round incorrectly. Paise as integers are exact.
 

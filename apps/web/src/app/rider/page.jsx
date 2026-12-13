@@ -29,8 +29,32 @@ export default function Rider() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const onPickup = useCallback((p) => setPickup(p), []);
-  const onDrop = useCallback((p) => setDrop(p), []);
+  const [target, setTarget] = useState("pickup"); // which field a map click fills
+  const clearQuotes = () => {
+    setQuotes([]);
+    setRoute(null);
+    setSelected(null);
+  };
+  const onPickup = useCallback((p) => {
+    setPickup(p);
+    clearQuotes();
+    setTarget("drop");
+  }, []);
+  const onDrop = useCallback((p) => {
+    setDrop(p);
+    clearQuotes();
+  }, []);
+  // Click the map to set the active field; the address comes from Nominatim reverse geocoding.
+  const onMapClick = useCallback(
+    async (pt) => {
+      setError("");
+      const res = await fetch(`/api/geo/reverse?lat=${pt.lat}&lng=${pt.lng}`);
+      const json = await res.json();
+      if (!json.success) return setError(json.error);
+      (target === "pickup" ? onPickup : onDrop)(json.data);
+    },
+    [target, onPickup, onDrop],
+  );
   async function getQuotes() {
     if (!pickup || !drop) return;
     setBusy(true);
@@ -69,8 +93,17 @@ export default function Rider() {
     <div className="grid gap-4 md:grid-cols-[360px_1fr]">
       <div className="space-y-3">
         <div className="card space-y-2">
-          <PlaceInput placeholder="Pickup location" onSelect={onPickup} />
-          <PlaceInput placeholder="Where to?" onSelect={onDrop} />
+          <PlaceInput
+            placeholder="Pickup location"
+            value={pickup}
+            onSelect={onPickup}
+            onFocus={() => setTarget("pickup")}
+            locate
+          />
+          <PlaceInput placeholder="Where to?" value={drop} onSelect={onDrop} onFocus={() => setTarget("drop")} />
+          <p className="text-xs text-neutral-500">
+            Type an address and press Enter, or click the map to set the {target === "pickup" ? "pickup" : "drop-off"}.
+          </p>
           <button className="btn w-full" disabled={!pickup || !drop || busy} onClick={getQuotes}>
             See prices
           </button>
@@ -81,7 +114,7 @@ export default function Rider() {
             {note && <p className="text-xs text-neutral-600">{note}</p>}
             {route && (
               <p className="text-xs text-neutral-500">
-                {(route.distanceM / 1000).toFixed(1)} km · {Math.round(route.durationSec / 60)} min with traffic
+                {(route.distanceM / 1000).toFixed(1)} km · {Math.round(route.durationSec / 60)} min (estimated)
               </p>
             )}
             {quotes.map((q) => (
@@ -139,7 +172,14 @@ export default function Rider() {
         )}
         {error && <p className="card text-sm text-red-600">{error}</p>}
       </div>
-      <MapShell center={DEFAULT} pickup={pickup} drop={drop} polyline={route?.polyline} height={520} />
+      <MapShell
+        center={DEFAULT}
+        pickup={pickup}
+        drop={drop}
+        polyline={route?.polyline}
+        height={520}
+        onMapClick={onMapClick}
+      />
     </div>
   );
 }
