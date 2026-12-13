@@ -1,5 +1,5 @@
 import { decodePolyline, finalFare, haversineKm, minDistanceToPathKm } from "@ridex/shared";
-import { prisma } from "./db.js";
+import { db } from "./db.js";
 import { summariseDispute } from "./openrouter.js";
 import { getRazorpay } from "./razorpay.js";
 
@@ -7,8 +7,8 @@ export const DISPUTE_WINDOW_HOURS = 48;
 
 /** Evidence-based auto resolution. Pure rules decide; the LLM only writes the summary. */
 export async function resolveDispute(disputeId, ev) {
-  const d = await prisma.dispute.findUniqueOrThrow({ where: { id: disputeId } });
-  const payment = await prisma.payment.findUnique({ where: { rideId: ev.ride.id } });
+  const d = await db.one(`SELECT * FROM "Dispute" WHERE "id" = $1`, [disputeId]);
+  const payment = await db.find("Payment", { rideId: ev.ride.id });
   const r = ev.ride;
   const has = (t) => ev.events.some((e) => e.type === t);
   const paid = r.finalFare ?? r.quotedFare;
@@ -104,8 +104,12 @@ export async function resolveDispute(disputeId, ev) {
   if (refundAmount > 0 && payment?.status === "PAID" && payment.razorpayPaymentId) {
     try {
       await getRazorpay().payments.refund(payment.razorpayPaymentId, { amount: refundAmount, notes: { disputeId } });
-      await prisma.ledgerEntry.create({
-        data: { rideId: r.id, account: `RIDER:${r.riderId}`, amount: refundAmount, type: "REFUND", note: disputeId },
+      await db.insert("LedgerEntry", {
+        rideId: r.id,
+        account: `RIDER:${r.riderId}`,
+        amount: refundAmount,
+        type: "REFUND",
+        note: disputeId,
       });
     } catch (e) {
       console.error("refund failed", e);
@@ -116,14 +120,12 @@ export async function resolveDispute(disputeId, ev) {
       refundAmount = 0;
     }
   } else if (refundAmount > 0) {
-    await prisma.ledgerEntry.create({
-      data: {
-        rideId: r.id,
-        account: `RIDER:${r.riderId}`,
-        amount: refundAmount,
-        type: "REFUND",
-        note: `${disputeId} (cash/credit)`,
-      },
+    await db.insert("LedgerEntry", {
+      rideId: r.id,
+      account: `RIDER:${r.riderId}`,
+      amount: refundAmount,
+      type: "REFUND",
+      note: `${disputeId} (cash/credit)`,
     });
   }
   const aiSummary = await summariseDispute({
@@ -135,8 +137,10 @@ export async function resolveDispute(disputeId, ev) {
     refund: refundAmount,
     explanation: out.explanation,
   });
-  return prisma.dispute.update({
-    where: { id: disputeId },
-    data: { status: out.status, resolution: out.resolution, refundAmount, explanation: out.explanation, aiSummary },
-  });
+  const [updated] = await db.updateWhere(
+    "Dispute",
+    { id: disputeId },
+    { status: out.status, resolution: out.resolution ?? null, refundAmount, explanation: out.explanation, aiSummary },
+  );
+  return updated;
 }

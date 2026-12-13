@@ -6,8 +6,10 @@ let pub;
 /** Fire-and-forget publish. A Redis outage must never break an API request. */
 export async function publish(channel, message) {
   try {
-    pub ??= new Redis(url(), { maxRetriesPerRequest: 2 });
-    pub.on("error", () => {});
+    if (!pub) {
+      pub = new Redis(url(), { maxRetriesPerRequest: 2 });
+      pub.on("error", () => {}); // attach ONCE (adding it on every publish leaks listeners)
+    }
     await pub.publish(channel, JSON.stringify(message));
   } catch {
     /* best effort */

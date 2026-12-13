@@ -17,10 +17,9 @@
     "dev:ride": "npm run dev -w services/ride",
     "dev:payment": "npm run dev -w services/payment",
     "dev:realtime": "npm run dev -w services/realtime",
-    "prisma:generate": "npm run prisma:generate -w services/auth -w services/ride -w services/payment",
-    "db:push": "npm run db:push -w services/auth -w services/ride -w services/payment",
     "test": "vitest run",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "vitest": "^2.1.2",

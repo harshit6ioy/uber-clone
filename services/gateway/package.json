@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "node --watch src/index.js",
-    "start": "node src/index.js"
+    "dev": "node --no-deprecation --watch src/index.js",
+    "start": "node --no-deprecation src/index.js"
   },
   "dependencies": {
     "@ridex/shared": "*",

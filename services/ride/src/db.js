@@ -1,5 +1,4 @@
-import prisma_pkg from "../generated/client/index.js";
+import { createDb } from "@ridex/shared";
 
-const { PrismaClient } = prisma_pkg;
-
-export const prisma = new PrismaClient();
+export const db = createDb(process.env.RIDE_DATABASE_URL);
+await db.migrate(new URL("../schema.sql", import.meta.url)); // creates the database + tables if missing

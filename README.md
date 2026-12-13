@@ -16,18 +16,22 @@ cd uber-clone
 
 npm install        # 1. install everything
 npm run infra      # 2. start PostgreSQL + Redis in Docker
-npm run setup      # 3. creates .env (random secrets), generates Prisma clients, creates tables
+npm run setup      # 3. creates .env (random secrets) and checks the database is up
 npm run dev        # 4. starts all 6 processes (auth, ride, payment, realtime, gateway, web)
 ```
 
 Open **http://localhost:3000**. Admin login: `admin@ridex.dev` / `admin12345`.
+
+The databases and tables are created **automatically** the first time each service starts. There is no migration or code-generation step.
+
+**Check that everything works** (with `npm run dev` running, in a second terminal): `npm run smoke` runs a full ride (sign-up, driver approval, fare quote, booking, OTP, GPS, completion, cash payment, rating, disputes) through the gateway and prints a ✔/✖ line for each of ~30 checks. It needs internet for the free map servers.
 
 **Try it:** sign up as a driver, approve them in `/admin`, go online, then sign up as a rider in another browser (or incognito) and book a ride. Full steps are in [Testing the Full Flow](#13-testing-the-full-flow).
 
 Optional, add later in `.env`: `NOMINATIM_USER_AGENT` (put your email, the map search service asks for it), `RAZORPAY_*` keys for online payments (test mode), and `OPENROUTER_API_KEY` for AI fare explanations.
 
 **Problems?**
-- *"Could not reach PostgreSQL/Redis"*: run `npm run infra` and make sure Docker is running. If you already have Postgres or Redis installed, create the databases `authdb`, `ridedb`, `paydb` (see `infra/init-db.sql`) and run `npm run setup` again.
+- *"Could not reach PostgreSQL/Redis"*: run `npm run infra` and make sure Docker is running. No Docker? Install PostgreSQL 14+ and Redis yourself (macOS: `brew install postgresql redis`; Ubuntu: `sudo apt install postgresql redis-server`; Windows: use WSL2 with the Ubuntu commands). Keep Postgres on port 5432 with user `postgres` / password `postgres` (or change the three `*_DATABASE_URL` lines in `.env`). The databases are created for you.
 - *Port already in use*: stop whatever uses 3000, 4000-4004, 5432 or 6379.
 - Stop the database and Redis with `npm run infra:stop`.
 
@@ -290,13 +294,13 @@ Everything is plain JavaScript (ES modules for the services, JSX for the web app
 apps/web/            Next.js UI + server-side proxy to the gateway (no database)
 services/
   gateway/           JWT verification, header sanitising, rate limit, routing  (+ tests)
-  auth/              prisma/schema.prisma, register/login/admin, internal lookups
-  ride/              prisma/schema.prisma, booking, matching, state machine, driver presence
-  payment/           prisma/schema.prisma, quotes, payments, ledger, disputes, OSRM/OpenRouter/Razorpay
+  auth/              schema.sql, register/login/admin, internal lookups
+  ride/              schema.sql, booking, matching, state machine, driver presence
+  payment/           schema.sql, quotes, payments, ledger, disputes, OSRM/OpenRouter/Razorpay
   realtime/          socket.io + Redis subscriber
-packages/shared/     http helpers (auth middleware, errors, service calls), Redis bus, fare maths, geo, state machine (+ tests)
+packages/shared/     http helpers (auth middleware, errors, service calls), tiny PostgreSQL helper (db.js), Redis bus, fare maths, geo, state machine (+ tests)
+scripts/             setup.mjs (create .env) and smoke.mjs (end-to-end check of the whole system)
 infra/init-db.sql    creates one database per service
-infra/ensure-cjs.js  marks the generated Prisma client as CommonJS (our services are ES modules)
 Dockerfile.service   one image recipe for every backend service
 docker-compose.yml   runs postgres, redis, 5 services and the web app
 ```
@@ -340,8 +344,9 @@ Follow the [Quick Start](#-quick-start-run-it-on-your-computer). The commands:
 | Command | What it does |
 |---|---|
 | `npm run infra` / `npm run infra:stop` | Start / stop PostgreSQL and Redis in Docker |
-| `npm run setup` | Create `.env`, generate Prisma clients, create tables (safe to re-run) |
+| `npm run setup` | Create `.env` with random secrets and check Postgres/Redis are reachable (safe to re-run) |
 | `npm run dev` | Run all six processes in one terminal, with colored logs. Code changes reload automatically |
+| `npm run smoke` | End-to-end check of a complete ride through the gateway (run while `npm run dev` is running) |
 | `npm run dev:auth` (or `dev:ride`, `dev:payment`, `dev:realtime`, `dev:gateway`, `dev:web`) | Run one process on its own |
 
 ### Option B: Docker Compose (everything in containers)
@@ -349,7 +354,7 @@ Follow the [Quick Start](#-quick-start-run-it-on-your-computer). The commands:
 npm run setup -- --env-only   # creates .env with random secrets
 docker compose up --build
 ```
-Open http://localhost:3000. The admin is `admin@ridex.dev` / `admin12345` (set `ADMIN_EMAIL` / `ADMIN_PASSWORD` to change it). Tables are created on start and pricing rules and the admin are seeded automatically.
+Open http://localhost:3000. The admin is `admin@ridex.dev` / `admin12345` (set `ADMIN_EMAIL` / `ADMIN_PASSWORD` to change it). Databases and tables are created on start, and pricing rules and the admin are seeded automatically.
 
 `npm test` runs the unit and gateway tests. `npm run format` formats the code with Prettier.
 
@@ -378,7 +383,7 @@ Try breaking it: stop the `payment` service and book a ride (you'll get a clean 
 |---|---|
 | Redis pub/sub is **not durable**: an event is lost if the subscriber is down. Mitigated for payments by rebuilding from the ride service on demand | Redis Streams, RabbitMQ or Kafka with retries, plus the **outbox pattern** |
 | Booking burns the quote in the payment service, then creates the ride. If ride creation fails, the quote is lost (rider simply re-quotes). No distributed transaction or saga | Saga with compensation, or a reservation step |
-| Services share one Postgres server (separate databases) and `prisma db push` instead of migrations | Separate instances, versioned migrations |
+| Services share one Postgres server (separate databases). Tables come from an idempotent `schema.sql` run at start, so changing a column later needs a hand-written `ALTER` | Separate instances, versioned migrations (node-pg-migrate, Flyway, Liquibase) |
 | Backend images install the whole workspace | Install and prune only what each service needs |
 | Plain JavaScript, so there are no compile-time type checks. Request bodies are validated at runtime with Zod | Add TypeScript or JSDoc types for safer refactoring |
 | Realtime is one instance. Websockets connect directly to it | Several instances with the Redis adapter, sticky sessions |
@@ -388,7 +393,14 @@ Try breaking it: stop the `payment` service and book a ride (you'll get a clean 
 | No service discovery, circuit breakers or retries beyond a timeout | Service mesh or a client library with circuit breaking |
 | Admin screen covers driver approval only, no payouts | Dispute queue, analytics, payouts (Razorpay Route / Stripe Connect) |
 
-**What has been verified:** unit tests for OSRM route parsing and the Nominatim client (1 request/second queue, caching, overload), a real-browser render of the Leaflet map (pins, route line, click events, attribution), fare maths, surge and waiting caps, quote signatures, geo helpers and the state machine; gateway integration tests for authentication and header spoofing; the gateway and realtime services start under plain `node`; auth, ride and payment start and enforce their gateway/internal secrets when run against a stubbed database client; the Next.js production build succeeds; and the Compose file parses. **What has not:** the services have not been run against live PostgreSQL, Redis, OSRM, Nominatim, Razorpay or OpenRouter, the real Prisma client has not been generated here, the OpenStreetMap servers were not reachable from my sandbox (the OSRM and Nominatim code is tested against fake servers and the map against a local page, so map tiles and real address results are unseen), and the Docker images have not been built. Expect small bugs on the first run.
+**What has been verified** (run in a sandbox against a real PostgreSQL 16 and Redis 7):
+- `npm test`: 32 unit and gateway tests (fare maths, surge and waiting caps, quote signatures, geo helpers, state machine, OSRM parsing, the Nominatim queue/cache, gateway authentication and header spoofing, SQL-injection guards of the DB helper).
+- `npm run smoke`: 31 end-to-end checks through the gateway on a real database: registration, login, admin approval, quote, booking, burn-once quotes, two-drivers-one-ride, OTP, GPS evidence, completion at exactly the quoted price, cash payment and ledger, driver wallet, ratings, automatic disputes, and access control between users.
+- Extra scenario runs: surge needs the rider's consent, expired and tampered quotes are rejected, a capped waiting fee is added and an overcharge dispute still resolves correctly, the no-driver timeout, the signed payment webhook (wrong signature rejected, three concurrent replays settle only once), and a rider's websocket receiving live status and driver-location events.
+- The web app in a real browser: register, log in, search addresses, see fares and the surge notice, book, and land on the live ride page, with no browser errors.
+
+**What has not:** OSRM, Nominatim and the OpenStreetMap tile servers were not reachable from my sandbox, so those were replaced by small local fakes (the real servers' request format is covered by unit tests, but real addresses, real routes and map tiles are unseen). Razorpay and OpenRouter were never called (the webhook is tested with a self-signed payload; creating a real order needs your test keys). The Docker images were never built and `docker compose up` was never run here (the Compose file parses). The built-in `npm run smoke` is the quickest way to find out on your machine.
+
 
 ---
 

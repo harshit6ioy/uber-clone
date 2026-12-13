@@ -1,16 +1,13 @@
 # One image recipe for every backend service. Build with: --build-arg SERVICE=ride (auth|ride|payment|gateway|realtime)
 FROM node:20-slim
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages ./packages
 COPY services ./services
-COPY infra ./infra
 COPY apps/web/package.json ./apps/web/package.json
 RUN npm ci --no-audit --no-fund
 ARG SERVICE
 ENV SERVICE=${SERVICE}
-RUN if [ -f services/${SERVICE}/prisma/schema.prisma ]; then npx prisma generate --schema services/${SERVICE}/prisma/schema.prisma && node infra/ensure-cjs.js services/${SERVICE}; fi
 WORKDIR /app/services/${SERVICE}
-# Create/update this service's tables, then start. (prisma db push keeps the demo simple; use migrations in production.)
-CMD ["sh", "-c", "if [ -f prisma/schema.prisma ]; then npx prisma db push --skip-generate; fi; exec node src/index.js"]
+# The service creates its own database + tables on start (schema.sql is idempotent), then listens.
+CMD ["node", "src/index.js"]

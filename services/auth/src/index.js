@@ -3,8 +3,18 @@ import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
-import { errorHandler, gatewayAuth, HttpError, internalOnly, notFound, ok, publishEvent, wrap } from "@ridex/shared";
-import { prisma } from "./db.js";
+import {
+  errorHandler,
+  gatewayAuth,
+  HttpError,
+  internalOnly,
+  isUniqueViolation,
+  notFound,
+  ok,
+  publishEvent,
+  wrap,
+} from "@ridex/shared";
+import { db } from "./db.js";
 
 const app = express();
 
@@ -35,18 +45,25 @@ app.post(
     if (b.role === "DRIVER" && !(b.vehicleType && b.vehicleNo && b.vehicleName))
       throw new HttpError(422, "Drivers must provide vehicle type, number and name");
     const email = b.email.toLowerCase();
-    if (await prisma.user.findUnique({ where: { email } })) throw new HttpError(409, "Email already registered");
-    const user = await prisma.user.create({
-      data: {
-        name: b.name,
-        email,
-        role: b.role,
-        password: await bcrypt.hash(b.password, 10),
-        ...(b.role === "DRIVER" && {
-          driver: { create: { vehicleType: b.vehicleType, vehicleNo: b.vehicleNo, vehicleName: b.vehicleName } },
-        }),
-      },
-    });
+    if (await db.find("User", { email })) throw new HttpError(409, "Email already registered");
+    const password = await bcrypt.hash(b.password, 10);
+    // User + driver profile are created together or not at all.
+    const user = await db
+      .tx(async (t) => {
+        const u = await t.insert("User", { name: b.name, email, role: b.role, password });
+        if (b.role === "DRIVER")
+          await t.insert("DriverProfile", {
+            userId: u.id,
+            vehicleType: b.vehicleType,
+            vehicleNo: b.vehicleNo,
+            vehicleName: b.vehicleName,
+          });
+        return u;
+      })
+      .catch((e) => {
+        if (isUniqueViolation(e)) throw new HttpError(409, "Email already registered"); // two sign-ups at the same time
+        throw e;
+      });
     ok(res, { id: user.id, role: user.role }, 201);
   }),
 );
@@ -56,7 +73,7 @@ app.post(
   gatewayAuth({ optional: true }),
   wrap(async (req, res) => {
     const { email, password } = z.object({ email: z.string().email(), password: z.string().min(1) }).parse(req.body);
-    const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    const user = await db.find("User", { email: email.toLowerCase() });
     // Same error for unknown email and wrong password, so accounts can't be enumerated.
     if (!user || !(await bcrypt.compare(password, user.password)))
       throw new HttpError(401, "Invalid email or password");
@@ -73,10 +90,7 @@ app.get(
   "/auth/me",
   gatewayAuth(),
   wrap(async (req, res) => {
-    const u = await prisma.user.findUnique({
-      where: { id: req.user.id },
-      select: { id: true, name: true, email: true, role: true },
-    });
+    const u = await db.maybe(`SELECT "id", "name", "email", "role" FROM "User" WHERE "id" = $1`, [req.user.id]);
     if (!u) throw new HttpError(404, "User not found");
     ok(res, u);
   }),
@@ -89,10 +103,11 @@ app.get(
   wrap(async (_req, res) => {
     ok(
       res,
-      await prisma.driverProfile.findMany({
-        orderBy: { status: "asc" },
-        include: { user: { select: { name: true, email: true } } },
-      }),
+      await db.rows(
+        `SELECT d.*, json_build_object('name', u."name", 'email', u."email") AS "user"
+           FROM "DriverProfile" d JOIN "User" u ON u."id" = d."userId"
+          ORDER BY d."status" ASC, u."name" ASC`,
+      ),
     );
   }),
 );
@@ -102,7 +117,8 @@ app.patch(
   gatewayAuth({ roles: ["ADMIN"] }),
   wrap(async (req, res) => {
     const { status } = z.object({ status: z.enum(["APPROVED", "REJECTED"]) }).parse(req.body);
-    const d = await prisma.driverProfile.update({ where: { id: req.params.id }, data: { status } });
+    const [d] = await db.updateWhere("DriverProfile", { id: req.params.id }, { status });
+    if (!d) throw new HttpError(404, "Driver not found");
     await publishEvent("driver.status_changed", { userId: d.userId, status: d.status }); // ride-service takes rejected drivers offline
     ok(res, { id: d.id, status: d.status });
   }),
@@ -113,10 +129,7 @@ app.get(
   "/internal/users/:id",
   internalOnly,
   wrap(async (req, res) => {
-    const u = await prisma.user.findUnique({
-      where: { id: req.params.id },
-      select: { id: true, name: true, role: true },
-    });
+    const u = await db.maybe(`SELECT "id", "name", "role" FROM "User" WHERE "id" = $1`, [req.params.id]);
     if (!u) throw new HttpError(404, "User not found");
     ok(res, u);
   }),
@@ -126,7 +139,7 @@ app.get(
   "/internal/drivers/:userId",
   internalOnly,
   wrap(async (req, res) => {
-    const d = await prisma.driverProfile.findUnique({ where: { userId: req.params.userId } });
+    const d = await db.find("DriverProfile", { userId: req.params.userId });
     if (!d) throw new HttpError(404, "Driver not found");
     ok(res, {
       userId: d.userId,
@@ -144,19 +157,17 @@ app.use(errorHandler);
 
 async function seedAdmin() {
   const email = (process.env.ADMIN_EMAIL ?? "admin@ridex.dev").toLowerCase();
-  if (await prisma.user.findUnique({ where: { email } })) return;
-  await prisma.user.create({
-    data: {
-      name: "Admin",
-      email,
-      role: "ADMIN",
-      password: await bcrypt.hash(process.env.ADMIN_PASSWORD ?? "admin12345", 10),
-    },
+  if (await db.find("User", { email })) return;
+  await db.insert("User", {
+    name: "Admin",
+    email,
+    role: "ADMIN",
+    password: await bcrypt.hash(process.env.ADMIN_PASSWORD ?? "admin12345", 10),
   });
   console.log(`Seeded admin ${email}`);
 }
 
 const port = Number(process.env.AUTH_PORT ?? 4001);
 seedAdmin()
-  .catch((e) => console.error("seed failed (is the DB pushed?)", e.message))
+  .catch((e) => console.error("admin seed failed", e.message))
   .finally(() => app.listen(port, () => console.log(`auth-service on :${port}`)));
