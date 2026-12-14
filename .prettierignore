@@ -1,3 +1,5 @@
-node_modules
+src/generated
 .next
+node_modules
+prisma/migrations
 package-lock.json

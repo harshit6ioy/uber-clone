@@ -1,33 +1,51 @@
 {
   "name": "ridex",
+  "version": "0.1.0",
   "private": true,
-  "workspaces": [
-    "apps/*",
-    "services/*",
-    "packages/*"
-  ],
   "scripts": {
-    "setup": "node scripts/setup.mjs",
-    "infra": "docker compose up -d postgres redis",
-    "infra:stop": "docker compose stop postgres redis",
-    "dev": "concurrently -k -n auth,ride,payment,realtime,gateway,web -c yellow,blue,green,magenta,cyan,white \"npm:dev:auth\" \"npm:dev:ride\" \"npm:dev:payment\" \"npm:dev:realtime\" \"npm:dev:gateway\" \"npm:dev:web\"",
-    "dev:web": "npm run dev -w apps/web",
-    "dev:gateway": "npm run dev -w services/gateway",
-    "dev:auth": "npm run dev -w services/auth",
-    "dev:ride": "npm run dev -w services/ride",
-    "dev:payment": "npm run dev -w services/payment",
-    "dev:realtime": "npm run dev -w services/realtime",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:watch": "vitest",
     "format": "prettier --write .",
-    "smoke": "node scripts/smoke.mjs"
+    "check": "npm run lint && npm run typecheck && npm run test",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "bcryptjs": "^3.0.3",
+    "next": "16.5.1",
+    "next-auth": "^4.24.15",
+    "pg": "^8.23.1",
+    "prisma": "^7.10.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "vitest": "^2.1.2",
-    "prettier": "^3.3.3",
-    "concurrently": "^9.0.1",
-    "dotenv": "^16.4.5"
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "dotenv": "^18.0.10",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "prettier": "^3.10.2",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   }
 }
