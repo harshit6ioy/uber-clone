@@ -1,8 +1,6 @@
 // PM2 runs both RideX processes on one server and restarts them if they crash
 // or the machine reboots. Started by deploy/aws/setup.sh.
-const path = require("node:path");
-
-const root = path.resolve(__dirname, "../..");
+const root = `${__dirname}/../..`; // repo root
 
 module.exports = {
   apps: [
