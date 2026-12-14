@@ -16,13 +16,17 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "dev:socket": "tsx watch socket-server/index.ts",
+    "start:socket": "tsx socket-server/index.ts",
+    "simulate:driver": "tsx scripts/simulate-driver.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@tanstack/react-query": "^5.108.7",
     "bcryptjs": "^3.0.3",
+    "jose": "^6.3.1",
     "leaflet": "^1.9.4",
     "next": "16.5.1",
     "next-auth": "^4.24.15",
@@ -31,6 +35,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-leaflet": "^5.0.0",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

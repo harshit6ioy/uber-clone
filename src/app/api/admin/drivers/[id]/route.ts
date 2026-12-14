@@ -1,6 +1,8 @@
 import { AppError, handle, ok } from "@/lib/api";
 import { requireRole } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
+import { emitToRooms } from "@/lib/realtime";
+import { rooms } from "@/lib/socket-events";
 import { Id } from "@/lib/validators/common";
 import { DriverDecisionSchema } from "@/lib/validators/driver";
 
@@ -12,7 +14,10 @@ export const PATCH = handle(async (req, { params }: Ctx) => {
   const id = Id.parse((await params).id);
   const { status, reason } = DriverDecisionSchema.parse(await req.json());
 
-  const exists = await prisma.driverProfile.findUnique({ where: { id }, select: { id: true } });
+  const exists = await prisma.driverProfile.findUnique({
+    where: { id },
+    select: { id: true, userId: true },
+  });
   if (!exists) throw new AppError("NOT_FOUND", "Driver not found");
 
   const driverProfile = await prisma.driverProfile.update({
@@ -23,6 +28,9 @@ export const PATCH = handle(async (req, { params }: Ctx) => {
         : { status, rejectionReason: reason, approvedAt: null, isOnline: false }, // rejected → forced offline
     select: { id: true, status: true, rejectionReason: true, approvedAt: true, isOnline: true },
   });
-  // Phase 6: emit driver:approval to the driver over Socket.IO.
+  void emitToRooms([rooms.user(exists.userId)], "driver:approval", {
+    status,
+    reason: driverProfile.rejectionReason,
+  });
   return ok({ driverProfile });
 });

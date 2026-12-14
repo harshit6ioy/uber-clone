@@ -3,12 +3,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { OffersPanel } from "@/components/driver/OffersPanel";
 import { LazyMap } from "@/components/map/LazyMap";
 import { Alert } from "@/components/ui/Alert";
 import { DRIVER_ME_KEY, useDriverMe, type DriverProfileDTO } from "@/hooks/useDriverMe";
 import { useLocationSharing } from "@/hooks/useLocationSharing";
+import { useSocketEvent } from "@/hooks/useSocket";
 import { apiFetch } from "@/lib/api-client";
 
 const VEHICLE = { BIKE: "🏍️ Bike", AUTO: "🛺 Auto", CAR: "🚗 Car" } as const;
@@ -94,7 +95,7 @@ function OnlinePanel({ profile }: { profile: DriverProfileDTO }) {
               className={`h-2 w-2 rounded-full ${gps.lastSentAt ? "animate-pulse bg-emerald-500" : "bg-amber-400"}`}
             />
             {gps.lastSentAt
-              ? `Sharing location · updated ${new Date(gps.lastSentAt).toLocaleTimeString()}`
+              ? `Sharing location${gps.live ? " live" : ""} · updated ${new Date(gps.lastSentAt).toLocaleTimeString()}`
               : "Getting your location…"}
           </p>
         )}
@@ -111,6 +112,15 @@ function OnlinePanel({ profile }: { profile: DriverProfileDTO }) {
 
 export function DriverDashboard() {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  // Admin decisions arrive instantly over the socket (polling still covers it).
+  useSocketEvent(
+    "driver:approval",
+    useCallback(
+      () => void queryClient.invalidateQueries({ queryKey: DRIVER_ME_KEY }),
+      [queryClient],
+    ),
+  );
   const { data, isPending, isError, error, refetch } = useDriverMe();
   const profile = data?.driverProfile;
   const needsOnboarding = data && !profile;

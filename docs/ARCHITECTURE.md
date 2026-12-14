@@ -648,9 +648,9 @@ ridex/
 │   └── seed.ts                      # pricing, admin, demo users/drivers
 ├── prisma.config.ts                 # Prisma 7 CLI config
 ├── socket-server/                   # long-running Socket.IO process (same package.json)
-│   ├── index.ts                     # http server + io + /internal/emit + /health
-│   ├── auth.ts                      # verify JWT handshake
-│   └── handlers.ts                  # ride:join, ride:leave, driver:location
+│   ├── index.ts                     # entry: reads env, creates Prisma, listens on PORT
+│   ├── server.ts                    # createSocketServer(): auth, rooms, location relay, /internal/emit, /health
+│   └── server.test.ts               # in-process tests with a fake Prisma
 ├── scripts/
 │   └── simulate-driver.ts           # moves a fake driver along an OSRM route
 ├── src/

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { Button } from "@/components/ui/Button";
+import { disconnectSocket } from "@/hooks/useSocket";
 
 export type NavItem = { href: string; label: string };
 
@@ -34,7 +35,13 @@ export function AppShell({
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden text-sm text-zinc-600 sm:inline">{session?.user?.name}</span>
-            <Button variant="secondary" onClick={() => signOut({ callbackUrl: "/login" })}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                disconnectSocket();
+                void signOut({ callbackUrl: "/login" });
+              }}
+            >
               Log out
             </Button>
           </div>

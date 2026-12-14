@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { useSecondsLeft } from "@/components/ui/Countdown";
 import { rideKey, useRide, type RideView } from "@/hooks/useRide";
+import { useRideRealtime } from "@/hooks/useRideRealtime";
 import { apiFetch } from "@/lib/api-client";
 import { formatDistance, formatDuration, formatINR } from "@/lib/format";
 import type { RouteGeometry } from "@/lib/osrm";
@@ -58,6 +59,8 @@ function Searching({ ride, onExpired }: { ride: RideView; onExpired: () => void 
 export function RideTracker({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const { data: ride, isPending, isError, error, refetch } = useRide(id);
+  const inRide = ride ? ["ACCEPTED", "ARRIVED", "STARTED"].includes(ride.status) : false;
+  const { live } = useRideRealtime(id, inRide);
   const [confirming, setConfirming] = useState(false);
   const cancel = useMutation({
     mutationFn: () =>
@@ -90,6 +93,14 @@ export function RideTracker({ id }: { id: string }) {
         <div>
           <h1 className="text-xl font-bold text-zinc-900">{s.title}</h1>
           {s.text && <p className="text-sm text-zinc-600">{s.text}</p>}
+          {inRide && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
+              <span
+                className={`h-2 w-2 rounded-full ${live ? "bg-emerald-500" : "bg-amber-400"}`}
+              />
+              {live ? "Live tracking" : "Updating every few seconds"}
+            </p>
+          )}
           {ride.status === "CANCELLED" && (
             <p className="text-sm text-zinc-600">
               {ride.cancelledBy === "DRIVER" ? "Your driver cancelled" : "You cancelled this ride"}

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { DRIVER_ME_KEY } from "@/hooks/useDriverMe";
 import { useLocationSharing } from "@/hooks/useLocationSharing";
 import { rideKey, useRide, type RideView } from "@/hooks/useRide";
+import { useRideRealtime } from "@/hooks/useRideRealtime";
 import { apiFetch } from "@/lib/api-client";
 import { formatDistance, formatDuration, formatINR } from "@/lib/format";
 
@@ -26,7 +27,8 @@ export function TripView({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const { data: ride, isPending, isError, error } = useRide(id);
   const active = ride && ["ACCEPTED", "ARRIVED", "STARTED"].includes(ride.status);
-  const gps = useLocationSharing(Boolean(active));
+  const gps = useLocationSharing(Boolean(active), id);
+  useRideRealtime(id, Boolean(active));
   const [confirming, setConfirming] = useState(false);
   const cancel = useMutation({
     mutationFn: () =>

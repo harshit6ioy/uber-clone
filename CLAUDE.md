@@ -33,7 +33,7 @@ npm run test           # vitest
 npm run db:migrate     # prisma migrate dev --name <change>
 npm run db:seed        # pricing rules, admin, demo users (idempotent)
 npm run db:studio
-npm run simulate:driver -- --email driver.car@ridex.dev   # fake moving driver
+npm run simulate:driver -- --email driver.car@ridex.dev --auto-accept   # fake driver that drives real roads
 ```
 
 ## Next.js 16 specifics (read `AGENTS.md` too)
@@ -83,6 +83,8 @@ npm run simulate:driver -- --email driver.car@ridex.dev   # fake moving driver
 ### Real-time
 - Event names and payload types come from `src/lib/socket-events.ts` only. No string literals for event names elsewhere.
 - `emitToRooms()` must never throw into the request; log and continue.
+- Browser code uses `useSocket` / `useSocketEvent` / `useRideRealtime` (src/hooks); socket events only update the TanStack Query cache.
+- The socket server (`socket-server/server.ts`) imports shared code with relative paths and is tested in-process with a fake Prisma (`socket-server/server.test.ts`).
 - Every page that uses sockets also uses TanStack Query polling (`refetchInterval` ~10 s while a ride is active) so the app works if the socket server is down or asleep.
 
 ### Maps
