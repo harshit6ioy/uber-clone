@@ -710,6 +710,9 @@ ridex/
 │   │   ├── ride-expiry.ts
 │   │   ├── ride-dto.ts              # toRideDTO(ride, viewer) hides OTP etc.
 │   │   ├── osrm.ts / geocode.ts
+│   │   ├── ttl-cache.ts             # in-memory cache + 1 req/s throttle for Nominatim
+│   │   ├── fare-estimate.ts         # estimateFares(): OSRM + pricing + nearby drivers
+│   │   ├── pricing.ts / map-config.ts
 │   │   ├── realtime.ts              # emitToRooms() → socket server
 │   │   ├── socket-events.ts         # shared event names + payload types
 │   │   ├── format.ts                # formatINR, formatDistance

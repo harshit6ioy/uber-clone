@@ -51,7 +51,6 @@ export function RegisterForm() {
       if (res?.error)
         throw new Error("Account created, but automatic login failed. Please log in.");
       router.replace(ROLE_HOME[role]);
-      router.refresh();
     } catch (err) {
       setError(
         err instanceof ApiClientError || err instanceof Error ? err.message : "Sign-up failed",

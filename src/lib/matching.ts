@@ -1,0 +1,70 @@
+import type { VehicleType } from "@/generated/prisma/enums";
+import { ACTIVE_RIDE_STATUSES, DRIVER_STALE_MS, MATCH_RADIUS_KM } from "@/lib/constants";
+import { haversineKm, type LatLng } from "@/lib/haversine";
+import { prisma } from "@/lib/prisma";
+
+export type CandidateDriver = {
+  id: string;
+  userId: string;
+  vehicleType: VehicleType;
+  lat: number | null;
+  lng: number | null;
+};
+
+export type RankedDriver = CandidateDriver & { lat: number; lng: number; distanceKm: number };
+
+/** ~0.05° latitude ≈ 5.5 km: a cheap box filter before the exact Haversine check. */
+export function boundingBox(center: LatLng, radiusKm: number) {
+  const dLat = radiusKm / 111;
+  const dLng = radiusKm / (111 * Math.cos((center.lat * Math.PI) / 180));
+  return {
+    minLat: center.lat - dLat,
+    maxLat: center.lat + dLat,
+    minLng: center.lng - dLng,
+    maxLng: center.lng + dLng,
+  };
+}
+
+/** Pure step: keep drivers within the radius, nearest first. */
+export function rankByDistance(
+  pickup: LatLng,
+  drivers: CandidateDriver[],
+  radiusKm = MATCH_RADIUS_KM,
+): RankedDriver[] {
+  return drivers
+    .filter(
+      (d): d is CandidateDriver & { lat: number; lng: number } => d.lat !== null && d.lng !== null,
+    )
+    .map((d) => ({ ...d, distanceKm: haversineKm(pickup, d) }))
+    .filter((d) => d.distanceKm <= radiusKm)
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+}
+
+/**
+ * DB step: online, approved, active, recently seen drivers who are not on a trip,
+ * inside the bounding box. (Phase 5 uses this to send ride offers.)
+ */
+export async function findCandidateDrivers(
+  pickup: LatLng,
+  vehicleType?: VehicleType,
+  now = new Date(),
+) {
+  const box = boundingBox(pickup, MATCH_RADIUS_KM);
+  return prisma.driverProfile.findMany({
+    where: {
+      isOnline: true,
+      status: "APPROVED",
+      ...(vehicleType ? { vehicleType } : {}),
+      lastSeenAt: { gte: new Date(now.getTime() - DRIVER_STALE_MS) },
+      lat: { gte: box.minLat, lte: box.maxLat },
+      lng: { gte: box.minLng, lte: box.maxLng },
+      user: { isActive: true },
+      rides: { none: { status: { in: [...ACTIVE_RIDE_STATUSES] } } },
+    },
+    select: { id: true, userId: true, vehicleType: true, lat: true, lng: true },
+  });
+}
+
+export async function findNearbyDrivers(pickup: LatLng, vehicleType?: VehicleType) {
+  return rankByDistance(pickup, await findCandidateDrivers(pickup, vehicleType));
+}

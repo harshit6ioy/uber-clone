@@ -45,7 +45,6 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
     const session = await getSession();
     const role = session?.user.role;
     router.replace(role ? safeCallbackUrl(callbackUrl, role) : "/");
-    router.refresh();
   }
 
   return (

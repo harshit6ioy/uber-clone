@@ -1,11 +1,8 @@
-import { ComingSoon } from "@/components/ui/ComingSoon";
+import type { Metadata } from "next";
+import { BookRide } from "@/components/ride/BookRide";
+
+export const metadata: Metadata = { title: "Book a ride · RideX" };
 
 export default function RiderHome() {
-  return (
-    <ComingSoon
-      phase="Phase 3"
-      title="Book a ride"
-      text="Pick pickup and drop on the map, then compare Bike, Auto and Car fares."
-    />
-  );
+  return <BookRide />;
 }

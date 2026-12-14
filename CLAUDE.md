@@ -88,6 +88,8 @@ npm run simulate:driver -- --email driver.car@ridex.dev   # fake moving driver
 - OSRM coordinates are **`lng,lat`**. Leaflet uses `[lat, lng]`. Convert in `lib/osrm.ts` only.
 - Never call Nominatim or OSRM from the browser. Use `/api/geocode/*` and `/api/fare/estimate`.
 - Nominatim: search on submit (no autocomplete), cache, ≤1 req/s, identifying `User-Agent`.
+- Behind a corporate/cloud HTTPS proxy, Node's built-in `fetch` ignores `HTTPS_PROXY`; start the server with `NODE_USE_ENV_PROXY=1` (Node ≥ 22.21).
+- Reuse `estimateFares()` (`src/lib/fare-estimate.ts`) and `findNearbyDrivers()` (`src/lib/matching.ts`) instead of re-implementing fare or matching logic.
 
 ### Frontend
 - Server Components by default; add `"use client"` only for interactivity, maps, sockets and forms.

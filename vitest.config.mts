@@ -7,6 +7,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Unit tests never connect, but importing @/lib/prisma needs a URL to build the client.
+    env: { DATABASE_URL: process.env.DATABASE_URL ?? "postgresql://test:test@localhost:5432/test" },
     include: ["src/**/*.test.ts", "socket-server/**/*.test.ts", "prisma/**/*.test.ts"],
   },
 });
