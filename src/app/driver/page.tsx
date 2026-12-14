@@ -1,11 +1,8 @@
-import { ComingSoon } from "@/components/ui/ComingSoon";
+import type { Metadata } from "next";
+import { DriverDashboard } from "@/components/driver/DriverDashboard";
+
+export const metadata: Metadata = { title: "Driver · RideX" };
 
 export default function DriverHome() {
-  return (
-    <ComingSoon
-      phase="Phase 4"
-      title="Driver dashboard"
-      text="Add your vehicle, wait for admin approval, then go online to receive rides."
-    />
-  );
+  return <DriverDashboard />;
 }

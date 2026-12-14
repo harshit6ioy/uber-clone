@@ -709,6 +709,7 @@ ridex/
 │   │   ├── ride-state.ts (+ test)
 │   │   ├── ride-expiry.ts
 │   │   ├── ride-dto.ts              # toRideDTO(ride, viewer) hides OTP etc.
+│   │   ├── driver.ts                # driver profile helpers + online/offline rules
 │   │   ├── osrm.ts / geocode.ts
 │   │   ├── ttl-cache.ts             # in-memory cache + 1 req/s throttle for Nominatim
 │   │   ├── fare-estimate.ts         # estimateFares(): OSRM + pricing + nearby drivers

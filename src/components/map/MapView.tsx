@@ -19,10 +19,17 @@ function pin(color: string, letter: string) {
 }
 const PICKUP_ICON = pin("#059669", "P");
 const DROP_ICON = pin("#dc2626", "D");
+const DRIVER_ICON = L.divIcon({
+  className: "",
+  html: `<div class="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-zinc-900 text-lg shadow-lg">🚘</div>`,
+  iconSize: [36, 36],
+  iconAnchor: [18, 18],
+});
 
 export type MapViewProps = {
   pickup?: LatLng | null;
   drop?: LatLng | null;
+  driver?: LatLng | null;
   route?: RouteGeometry | null;
   onMapClick?: (point: LatLng) => void;
   className?: string;
@@ -58,14 +65,22 @@ function FitToContent({ points }: { points: [number, number][] }) {
   return null;
 }
 
-export default function MapView({ pickup, drop, route, onMapClick, className = "" }: MapViewProps) {
+export default function MapView({
+  pickup,
+  drop,
+  driver,
+  route,
+  onMapClick,
+  className = "",
+}: MapViewProps) {
   const line = useMemo(() => (route ? geoJsonToLatLngs(route.coordinates) : null), [route]);
   const points = useMemo(() => {
     const pts: [number, number][] = line ? [...line] : [];
     if (pickup) pts.push([pickup.lat, pickup.lng]);
     if (drop) pts.push([drop.lat, drop.lng]);
+    if (driver && !pickup && !drop) pts.push([driver.lat, driver.lng]); // follow the driver when alone
     return pts;
-  }, [line, pickup, drop]);
+  }, [line, pickup, drop, driver]);
 
   return (
     <MapContainer
@@ -80,6 +95,7 @@ export default function MapView({ pickup, drop, route, onMapClick, className = "
       )}
       {pickup && <Marker position={[pickup.lat, pickup.lng]} icon={PICKUP_ICON} />}
       {drop && <Marker position={[drop.lat, drop.lng]} icon={DROP_ICON} />}
+      {driver && <Marker position={[driver.lat, driver.lng]} icon={DRIVER_ICON} />}
       <ClickHandler onMapClick={onMapClick} />
       <FitToContent points={points} />
     </MapContainer>

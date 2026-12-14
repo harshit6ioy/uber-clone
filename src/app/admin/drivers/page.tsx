@@ -1,7 +1,8 @@
-import { ComingSoon } from "@/components/ui/ComingSoon";
+import type { Metadata } from "next";
+import { DriverApprovals } from "@/components/admin/DriverApprovals";
+
+export const metadata: Metadata = { title: "Drivers · RideX Admin" };
 
 export default function AdminDrivers() {
-  return (
-    <ComingSoon phase="Phase 4" title="Driver approvals" text="Approve or reject new drivers." />
-  );
+  return <DriverApprovals />;
 }
