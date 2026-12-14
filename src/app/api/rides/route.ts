@@ -1,5 +1,6 @@
-import { handle, ok } from "@/lib/api";
+import { AppError, handle, ok } from "@/lib/api";
 import { requireRole, requireUser } from "@/lib/auth-guard";
+import { rideRequestLimiter } from "@/lib/rate-limit";
 import { toRideDTO } from "@/lib/ride-dto";
 import { createRide, listRides } from "@/lib/rides";
 import { CreateRideSchema, RidesQuery } from "@/lib/validators/ride";
@@ -8,6 +9,9 @@ import { viewerFor } from "@/lib/viewer";
 // POST /api/rides { pickup, drop, vehicleType } → create + offer to nearest drivers
 export const POST = handle(async (req) => {
   const user = await requireRole("RIDER");
+  if (!rideRequestLimiter(user.id).allowed) {
+    throw new AppError("RATE_LIMITED", "Too many ride requests. Try again in a few minutes.");
+  }
   const input = CreateRideSchema.parse(await req.json());
   const { ride, offeredCount } = await createRide(user.id, input);
   return ok({ ride: toRideDTO(ride, user), offeredCount }, { status: 201 });

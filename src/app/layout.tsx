@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
@@ -17,6 +17,8 @@ export const metadata: Metadata = {
   title: "RideX: book a ride",
   description: "Uber-like ride booking with live tracking, built with Next.js and OpenStreetMap.",
 };
+
+export const viewport: Viewport = { themeColor: "#059669" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

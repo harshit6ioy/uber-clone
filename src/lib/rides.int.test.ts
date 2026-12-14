@@ -278,4 +278,39 @@ describe.skipIf(!runDb)("rides (database)", () => {
       code: "RATE_LIMITED",
     });
   });
+
+  it("database allows only one active ride per rider, even for simultaneous requests", async () => {
+    const results = await Promise.allSettled([
+      rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" }),
+      rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" }),
+      rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    for (const r of results.filter((r) => r.status === "rejected") as PromiseRejectedResult[]) {
+      expect(r.reason).toMatchObject({ code: "ACTIVE_RIDE_EXISTS" });
+    }
+    expect(
+      await prisma.ride.count({
+        where: { riderId, status: { in: ["REQUESTED", "ACCEPTED", "ARRIVED", "STARTED"] } },
+      }),
+    ).toBe(1);
+  });
+
+  it("database refuses a driver accepting two rides at the same instant", async () => {
+    const other = await prisma.user.create({ data: { name: "R3", email: `${TAG}-r3@test.dev` } });
+    try {
+      const a = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+      const b = await rides.createRide(other.id, { pickup, drop, vehicleType: "CAR" });
+      const results = await Promise.allSettled([
+        rides.acceptRide(a.ride.id, drivers[0].userId),
+        rides.acceptRide(b.ride.id, drivers[0].userId),
+      ]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      const lost = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+      expect(lost.reason).toMatchObject({ code: "ACTIVE_RIDE_EXISTS" });
+    } finally {
+      await prisma.ride.deleteMany({ where: { riderId: other.id } });
+      await prisma.user.delete({ where: { id: other.id } });
+    }
+  });
 });

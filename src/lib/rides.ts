@@ -31,6 +31,11 @@ export type Actor = { id: string; role: Role };
 
 const offerCutoff = (now = Date.now()) => new Date(now - OFFER_TIMEOUT_MS);
 
+/** Postgres unique violation (Prisma P2002), e.g. from the one-active-ride indexes. */
+function isUniqueViolation(err: unknown) {
+  return (err as { code?: string } | null)?.code === "P2002";
+}
+
 async function loadRide(id: string): Promise<RideWithRelations> {
   const ride = await prisma.ride.findUnique({ where: { id }, include: rideInclude });
   if (!ride) throw new AppError("NOT_FOUND", "Ride not found");
@@ -108,30 +113,38 @@ export async function createRide(riderId: string, input: CreateRideInput) {
   const offered = nearby.slice(0, MAX_OFFERS);
   const now = new Date();
 
-  const ride = await prisma.ride.create({
-    data: {
-      riderId,
-      vehicleType: input.vehicleType,
-      pickupLat: input.pickup.lat,
-      pickupLng: input.pickup.lng,
-      pickupAddress: input.pickup.address,
-      dropLat: input.drop.lat,
-      dropLng: input.drop.lng,
-      dropAddress: input.drop.address,
-      distanceKm: route.distanceKm,
-      durationMin: route.durationMin,
-      routeGeometry: route.geometry,
-      fare: calculateFare(rules[input.vehicleType], route.distanceKm, route.durationMin),
-      otp: generateOtp(),
-      offeredDriverIds: offered.map((d) => d.id),
-      requestedAt: now,
-      // Nobody nearby: record the attempt honestly instead of waiting 60 s.
-      ...(offered.length === 0
-        ? { status: "NO_DRIVER", cancelledAt: now, cancelledBy: "SYSTEM" }
-        : {}),
-    },
-    include: rideInclude,
-  });
+  const ride = await prisma.ride
+    .create({
+      data: {
+        riderId,
+        vehicleType: input.vehicleType,
+        pickupLat: input.pickup.lat,
+        pickupLng: input.pickup.lng,
+        pickupAddress: input.pickup.address,
+        dropLat: input.drop.lat,
+        dropLng: input.drop.lng,
+        dropAddress: input.drop.address,
+        distanceKm: route.distanceKm,
+        durationMin: route.durationMin,
+        routeGeometry: route.geometry,
+        fare: calculateFare(rules[input.vehicleType], route.distanceKm, route.durationMin),
+        otp: generateOtp(),
+        offeredDriverIds: offered.map((d) => d.id),
+        requestedAt: now,
+        // Nobody nearby: record the attempt honestly instead of waiting 60 s.
+        ...(offered.length === 0
+          ? { status: "NO_DRIVER", cancelledAt: now, cancelledBy: "SYSTEM" }
+          : {}),
+      },
+      include: rideInclude,
+    })
+    .catch((err) => {
+      // Two "Request" taps at the same instant: the database index lets only one through.
+      if (isUniqueViolation(err)) {
+        throw new AppError("ACTIVE_RIDE_EXISTS", "You already have a ride in progress");
+      }
+      throw err;
+    });
 
   const expiresAt = new Date(now.getTime() + OFFER_TIMEOUT_MS).toISOString();
   for (const d of offered) {
@@ -161,16 +174,24 @@ export async function acceptRide(rideId: string, driverUserId: string) {
   if (busy > 0) throw new AppError("ACTIVE_RIDE_EXISTS", "Finish your current trip first");
 
   // The race-safe step: only one driver's update can match status=REQUESTED + driverId=null.
-  const result = await prisma.ride.updateMany({
-    where: {
-      id: rideId,
-      status: "REQUESTED",
-      driverId: null,
-      offeredDriverIds: { has: profile.id },
-      requestedAt: { gte: offerCutoff() },
-    },
-    data: { status: "ACCEPTED", driverId: profile.id, acceptedAt: new Date() },
-  });
+  const result = await prisma.ride
+    .updateMany({
+      where: {
+        id: rideId,
+        status: "REQUESTED",
+        driverId: null,
+        offeredDriverIds: { has: profile.id },
+        requestedAt: { gte: offerCutoff() },
+      },
+      data: { status: "ACCEPTED", driverId: profile.id, acceptedAt: new Date() },
+    })
+    .catch((err) => {
+      // Same driver accepting two rides at once: the database index keeps only one.
+      if (isUniqueViolation(err)) {
+        throw new AppError("ACTIVE_RIDE_EXISTS", "Finish your current trip first");
+      }
+      throw err;
+    });
   if (result.count === 0) {
     await expireIfStale(rideId);
     throw new AppError("RIDE_TAKEN", "This ride is no longer available");
@@ -401,7 +422,7 @@ export async function rateRide(rideId: string, riderId: string, input: RateRideI
     });
   } catch (err) {
     // rideId is unique on Rating: a double-click loses here instead of counting twice.
-    if ((err as { code?: string }).code === "P2002") {
+    if (isUniqueViolation(err)) {
       throw new AppError("CONFLICT", "You already rated this ride");
     }
     throw err;

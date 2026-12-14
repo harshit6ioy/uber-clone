@@ -31,3 +31,6 @@ export function clientIp(req: Request): string {
 
 export const registerLimiter = createRateLimiter({ limit: 5, windowMs: 15 * 60_000 });
 export const loginLimiter = createRateLimiter({ limit: 10, windowMs: 15 * 60_000 });
+// Per-user limits for endpoints that call free public services (OSRM) or create rows.
+export const fareEstimateLimiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
+export const rideRequestLimiter = createRateLimiter({ limit: 10, windowMs: 10 * 60_000 });

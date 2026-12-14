@@ -378,14 +378,16 @@ model PricingRule {
 
 Seed is idempotent (`upsert`) so it can be re-run safely.
 
-### 4.2 Optional hardening (Phase 9)
+### 4.2 Database guard: one active ride (built in Phase 9)
 
-A partial unique index guarantees "one active ride per rider" at DB level (added via a hand-edited migration):
+Two partial unique indexes make Postgres itself refuse a second active ride, even if two requests slip past the app's own check at the same instant:
 ```sql
-CREATE UNIQUE INDEX "one_active_ride_per_rider" ON "Ride" ("riderId")
+CREATE UNIQUE INDEX "Ride_one_active_per_rider" ON "Ride" ("riderId")
 WHERE status IN ('REQUESTED','ACCEPTED','ARRIVED','STARTED');
+CREATE UNIQUE INDEX "Ride_one_active_per_driver" ON "Ride" ("driverId")
+WHERE status IN ('ACCEPTED','ARRIVED','STARTED');
 ```
-The API also checks this in code, so this is a belt-and-braces measure and a good interview talking point.
+They are declared in `schema.prisma` with Prisma's `partialIndexes` preview feature (`@@unique([riderId], where: raw(...))`). The `raw()` text is written in Postgres' normalized form (`status = ANY (ARRAY[...])`) so `prisma migrate diff` shows no drift. A violation surfaces as Prisma error `P2002`, which `rides.ts` turns into `409 ACTIVE_RIDE_EXISTS`. The app check stays for friendly errors; the index is the guarantee.
 
 ### 4.3 Prisma 7 setup notes
 
@@ -423,7 +425,7 @@ The API also checks this in code, so this is a belt-and-braces measure and a goo
 | `INVALID_TRANSITION` | 409 | Ride not in a state that allows this action |
 | `RIDE_TAKEN` | 409 | Another driver accepted first / offer expired |
 | `ACTIVE_RIDE_EXISTS` | 409 | Rider/driver already has an active ride |
-| `RATE_LIMITED` | 429 | Too many login/geocode requests |
+| `RATE_LIMITED` | 429 | Too many login, register, geocode, fare-estimate, ride-request or OTP attempts |
 | `UPSTREAM_ERROR` | 502 | OSRM / Nominatim failed |
 | `INTERNAL_ERROR` | 500 | Anything else (logged) |
 
@@ -632,7 +634,7 @@ GET {OSRM_URL}/route/v1/driving/{pickupLng},{pickupLat};{dropLng},{dropLat}?over
 | OTP leakage | OTP only in rider's `RideDTO`; never in socket payloads or driver responses. |
 | Socket abuse | JWT handshake, room joins verified, location throttled, payloads validated. |
 | Internal emit | Shared secret header, constant-time compare. |
-| Rate limits | Simple in-memory limiter on register/login/geocode (best-effort on serverless; documented limitation). |
+| Rate limits | Simple in-memory limiter: register 5/15 min per IP, login 10/15 min per IP+email, geocode 30/min, fare estimate 30/min, ride requests 10/10 min per user, OTP 5 tries/10 min per ride. Best-effort on serverless (each instance has its own memory); a shared store such as Upstash would make it exact. |
 | Deactivated users | Refused at login; `requireUser()` re-checks `isActive` from DB on writes. |
 | Secrets | `.env` git-ignored; `.env.example` committed; env validated with Zod at startup (`src/lib/env.ts`). |
 
@@ -787,11 +789,13 @@ SEED_ADMIN_PASSWORD=
 
 ## 11. Deployment
 
+Step-by-step guide: [DEPLOY.md](DEPLOY.md).
+
 | Piece | Where | Settings |
 |---|---|---|
-| Next.js | Vercel | Build `npm run build`; env vars above (no `PORT`/`CORS_ORIGIN`). Migrations run from CI or locally with `prisma migrate deploy`. |
-| Socket server | Render Web Service (free) | Same repo. Build `npm ci`. Start `npm run start:socket`. Health check `/health`. Free tier sleeps after ~15 min idle: the app pings `/health` on load and the polling fallback covers the wake-up delay. |
-| Database | Neon free | Pooled + direct URLs. |
+| Next.js | Vercel (`sin1`, set in `vercel.json`) | Vercel runs the `vercel-build` script: `prisma migrate deploy && prisma db seed && next build`, so migrations and the idempotent seed happen on every deploy. `NEXT_PUBLIC_SOCKET_URL` is baked in at build time. |
+| Socket server | Render Web Service (free, Singapore) | Same repo, `render.yaml` blueprint. Build `npm ci --include=dev` (needs `tsx`). Start `npm run start:socket`. Health check `/health`. Free tier sleeps after ~15 min idle; the polling fallback covers the wake-up delay. |
+| Database | Neon free (Singapore) | Pooled `DATABASE_URL` for the app and socket server, direct `DIRECT_URL` for migrations (`DATABASE_URL_UNPOOLED` also accepted). |
 | CI | GitHub Actions | On PR: `npm ci`, `prisma generate`, `npm run check`. |
 
 ---

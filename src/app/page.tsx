@@ -26,15 +26,6 @@ export default function Home() {
         </p>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-3">
-        {roles.map((r) => (
-          <div key={r.title} className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
-            <h2 className="font-semibold text-zinc-900">{r.title}</h2>
-            <p className="mt-2 text-sm text-zinc-600">{r.text}</p>
-          </div>
-        ))}
-      </section>
-
       <div className="flex flex-wrap gap-3">
         <Link
           href="/register"
@@ -49,6 +40,34 @@ export default function Home() {
           Log in
         </Link>
       </div>
+
+      <section className="grid gap-4 sm:grid-cols-3">
+        {roles.map((r) => (
+          <div key={r.title} className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+            <h2 className="font-semibold text-zinc-900">{r.title}</h2>
+            <p className="mt-2 text-sm text-zinc-600">{r.text}</p>
+          </div>
+        ))}
+      </section>
+
+      <section className="rounded-2xl border border-dashed border-emerald-300 bg-emerald-50 p-5">
+        <h2 className="font-semibold text-zinc-900">Try the demo</h2>
+        <p className="mt-1 text-sm text-zinc-600">
+          Open two browsers (or a phone and a laptop). Log in as a rider in one and a driver in the
+          other, then book a ride around New Delhi. Password for all demo accounts:{" "}
+          <span className="font-mono font-semibold text-zinc-900">Password@123</span>
+        </p>
+        <ul className="mt-3 grid gap-1 font-mono text-sm text-zinc-800 sm:grid-cols-2">
+          <li>rider@ridex.dev</li>
+          <li>driver.bike@ridex.dev</li>
+          <li>driver.auto@ridex.dev</li>
+          <li>driver.car@ridex.dev</li>
+        </ul>
+        <p className="mt-2 text-xs text-zinc-500">
+          Drivers must be online and near the pickup. No phone GPS? Use your browser&apos;s location
+          override.
+        </p>
+      </section>
     </main>
   );
 }

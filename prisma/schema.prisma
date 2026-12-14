@@ -2,8 +2,9 @@
 // All money values are integer paise (₹1 = 100 paise).
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -132,6 +133,12 @@ model Ride {
   @@index([riderId, requestedAt])
   @@index([driverId, requestedAt])
   @@index([status])
+  // Last line of defence behind the app checks: the database itself refuses a
+  // second active ride for the same rider or driver (partial unique indexes).
+  // The WHERE text is in Postgres' normalized form so `migrate diff` sees no drift.
+  // It means: status IN (REQUESTED, ACCEPTED, ARRIVED, STARTED) / (ACCEPTED, ARRIVED, STARTED).
+  @@unique([riderId], map: "Ride_one_active_per_rider", where: raw("status = ANY (ARRAY['REQUESTED'::\"RideStatus\", 'ACCEPTED'::\"RideStatus\", 'ARRIVED'::\"RideStatus\", 'STARTED'::\"RideStatus\"])"))
+  @@unique([driverId], map: "Ride_one_active_per_driver", where: raw("status = ANY (ARRAY['ACCEPTED'::\"RideStatus\", 'ARRIVED'::\"RideStatus\", 'STARTED'::\"RideStatus\"])"))
 }
 
 model Rating {

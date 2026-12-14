@@ -6,6 +6,16 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 
 > Educational project. Not affiliated with Uber.
 
+**Status:** all 9 build phases are done: auth with roles, map booking with real routes and fares, driver matching, live tracking over Socket.IO with a polling fallback, OTP start, ratings, earnings and an admin dashboard. Deploy guide: [docs/DEPLOY.md](docs/DEPLOY.md). Full design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+| Live tracking | Trip complete and rating |
+|---|---|
+| ![Rider watching the driver approach on the map](docs/screenshots/live-tracking.jpg) | ![Rider fare summary and 4-star rating](docs/screenshots/rider-trip-complete.jpg) |
+
+| Admin overview | On a phone |
+|---|---|
+| ![Admin dashboard with revenue and ride counts](docs/screenshots/admin-overview.jpg) | ![Rider booking, driver OTP entry and earnings on a phone](docs/screenshots/mobile.jpg) |
+
 ---
 
 ## Table of Contents
@@ -427,15 +437,23 @@ ridex/
 
 ## 12. Environment Variables
 
+Every variable, with comments, is in [`.env.example`](.env.example). The important ones:
+
 ```env
-DATABASE_URL=postgresql://user:pass@host/ridex
+DATABASE_URL=postgresql://user:pass@host/ridex        # pooled URL (app + socket server)
+DIRECT_URL=postgresql://user:pass@host/ridex          # direct URL (migrations)
 NEXTAUTH_URL=http://localhost:3000
 NEXTAUTH_SECRET=generate_with_openssl_rand_base64_32
+SEED_ADMIN_PASSWORD=choose_one                        # admin@ridex.dev
 
-GOOGLE_CLIENT_ID=
+NEXT_PUBLIC_SOCKET_URL=http://localhost:4000          # browser → socket server
+SOCKET_INTERNAL_URL=http://localhost:4000             # Next.js → socket server
+SOCKET_JWT_SECRET=random_string                       # same on both servers
+SOCKET_INTERNAL_SECRET=random_string                  # same on both servers
+CORS_ORIGIN=http://localhost:3000                     # socket server only
+
+GOOGLE_CLIENT_ID=                                     # optional
 GOOGLE_CLIENT_SECRET=
-
-NEXT_PUBLIC_SOCKET_URL=http://localhost:4000
 ```
 
 No map keys required.
@@ -475,6 +493,14 @@ Health check: http://localhost:3000/api/health
 
 Open http://localhost:3000. Use **two browsers** (or one normal + one incognito): one as rider, one as driver.
 
+No second person to play the driver? Run a fake driver that drives real roads:
+
+```bash
+npm run simulate:driver -- --email driver.car@ridex.dev --auto-accept
+```
+
+To put it online (Vercel + Render + Neon, all free tiers), follow [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ---
 
 ## 14. Build Plan (Week by Week)
@@ -489,14 +515,14 @@ Open http://localhost:3000. Use **two browsers** (or one normal + one incognito)
 | **6** | Tests, deploy, README with screenshots / demo GIF, record a demo video | Interview-ready |
 
 ### MVP Checklist
-- [ ] Register / login with roles
-- [ ] Map with pickup + drop selection
-- [ ] Fare estimate
-- [ ] Request ride
-- [ ] Driver online + accept
-- [ ] Live driver location on rider's map
-- [ ] OTP start + complete
-- [ ] Ride history + rating
+- [x] Register / login with roles
+- [x] Map with pickup + drop selection
+- [x] Fare estimate
+- [x] Request ride
+- [x] Driver online + accept
+- [x] Live driver location on rider's map
+- [x] OTP start + complete
+- [x] Ride history + rating
 
 ---
 

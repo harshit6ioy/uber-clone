@@ -1,0 +1,23 @@
+# Render Blueprint for the RideX Socket.IO server (the Next.js app goes on Vercel).
+# Render → New → Blueprint → pick this repo. Fill the "sync: false" values when asked.
+services:
+  - type: web
+    name: ridex-socket
+    runtime: node
+    region: singapore # same region as Neon and Vercel (sin1)
+    plan: free # sleeps after ~15 min idle; the app falls back to polling meanwhile
+    buildCommand: npm ci --include=dev
+    startCommand: npm run start:socket
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL # Neon pooled connection string (same as on Vercel)
+        sync: false
+      - key: SOCKET_JWT_SECRET # same value as on Vercel
+        sync: false
+      - key: SOCKET_INTERNAL_SECRET # same value as on Vercel
+        sync: false
+      - key: CORS_ORIGIN # your Vercel URL, e.g. https://ridex.vercel.app
+        sync: false

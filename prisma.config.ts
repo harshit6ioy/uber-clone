@@ -11,6 +11,8 @@ export default defineConfig({
   },
   datasource: {
     // Fall back to DATABASE_URL so `prisma generate` works in CI without a DB.
-    url: process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? "",
+    // DATABASE_URL_UNPOOLED is what the Vercel + Neon integration names the direct URL.
+    url:
+      process.env.DIRECT_URL ?? process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL ?? "",
   },
 });
