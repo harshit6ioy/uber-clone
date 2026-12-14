@@ -791,11 +791,13 @@ SEED_ADMIN_PASSWORD=
 
 Step-by-step guide: [DEPLOY.md](DEPLOY.md).
 
+**Primary: one AWS Lightsail server (Ubuntu 24.04).** `deploy/aws/setup.sh` installs Node 22, PM2 and Caddy, writes `.env` with fresh secrets, runs `prisma migrate deploy` + seed, builds, and starts `deploy/aws/ecosystem.config.cjs` (Next.js on :3000, Socket.IO on :4000). Caddy terminates HTTPS (`<ip>.sslip.io` or your own domain) and routes `/socket.io/*` to :4000, everything else to :3000; `/internal/emit` is only reachable on localhost. `deploy/aws/update.sh` pulls, migrates, builds and reloads. One server means no sleeping socket server and a same-origin socket URL.
+
 | Piece | Where | Settings |
 |---|---|---|
-| Next.js | Vercel (`sin1`, set in `vercel.json`) | Vercel runs the `vercel-build` script: `prisma migrate deploy && prisma db seed && next build`, so migrations and the idempotent seed happen on every deploy. `NEXT_PUBLIC_SOCKET_URL` is baked in at build time. |
-| Socket server | Render Web Service (free, Singapore) | Same repo, `render.yaml` blueprint. Build `npm ci --include=dev` (needs `tsx`). Start `npm run start:socket`. Health check `/health`. Free tier sleeps after ~15 min idle; the polling fallback covers the wake-up delay. |
-| Database | Neon free (Singapore) | Pooled `DATABASE_URL` for the app and socket server, direct `DIRECT_URL` for migrations (`DATABASE_URL_UNPOOLED` also accepted). |
+| Next.js + Socket.IO | AWS Lightsail (2 GB, same region as Neon) | PM2 processes `ridex-web`, `ridex-socket`; Caddy on 80/443. Firewall: 22, 80, 443. |
+| Database | Neon (free) | Pooled `DATABASE_URL` for the apps, direct `DIRECT_URL` for migrations. |
+| Alternative | Vercel (`vercel.json`, `vercel-build`) + Render (`render.yaml`) | Same code; Render free tier sleeps, polling covers it. |
 | CI | GitHub Actions | On PR: `npm ci`, `prisma generate`, `npm run check`. |
 
 ---

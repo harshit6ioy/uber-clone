@@ -87,11 +87,11 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 | Real-time | **Socket.IO** (small separate Node server) | Easy events, well known |
 | Validation | **Zod** | Simple request validation |
 | State / fetching | **TanStack Query** | Less boilerplate |
-| Deployment | Vercel (app) + Render/Railway (socket server) | Free tiers |
+| Deployment | AWS Lightsail (one server: Next.js + Socket.IO behind Caddy HTTPS), or Vercel + Render | Simple, no containers |
 
 **Deliberately NOT used:** Redis, BullMQ, Kafka, Docker/K8s, microservices, Stripe Connect. Mention them in interviews as *future improvements* (see section 15).
 
-> **Heads-up:** Vercel can't keep WebSocket connections open, so the Socket.IO server must run as a separate small Node app (Render/Railway). Fallback if you want zero extra servers: **poll every 3 seconds** with `setInterval`/TanStack Query `refetchInterval`. It's less elegant but fully works for a demo.
+> **Heads-up:** RideX deploys to one AWS Lightsail server where both Node processes run side by side under PM2. If you host on Vercel instead, note that Vercel can't keep WebSocket connections open, so the Socket.IO server must run as a separate small Node app (Render/Railway). Fallback if you want zero extra servers: **poll every 3 seconds** with `setInterval`/TanStack Query `refetchInterval`. It's less elegant but fully works for a demo.
 
 ---
 
@@ -108,8 +108,7 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 |---|---|
 | Neon or Supabase | PostgreSQL database |
 | Google Cloud Console | Google OAuth (optional) |
-| Render or Railway | Socket.IO server hosting |
-| Vercel | Next.js hosting |
+| AWS (Lightsail) | One server for the app + Socket.IO (or Vercel + Render) |
 | GitHub | Code + CI |
 
 ### Tools
@@ -499,7 +498,7 @@ No second person to play the driver? Run a fake driver that drives real roads:
 npm run simulate:driver -- --email driver.car@ridex.dev --auto-accept
 ```
 
-To put it online (Vercel + Render + Neon, all free tiers), follow [docs/DEPLOY.md](docs/DEPLOY.md).
+To put it online on AWS (one Lightsail server + Neon), follow [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ---
 

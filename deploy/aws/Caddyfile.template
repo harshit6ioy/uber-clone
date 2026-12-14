@@ -1,0 +1,16 @@
+# Caddy: HTTPS (free certificate, renewed automatically) in front of both apps.
+# setup.sh fills in your domain and copies this to /etc/caddy/Caddyfile.
+__DOMAIN__ {
+	encode zstd gzip
+
+	# Live updates → Socket.IO server. /internal/emit is NOT exposed:
+	# Next.js calls it on localhost only.
+	handle /socket.io/* {
+		reverse_proxy localhost:4000
+	}
+
+	# Everything else → Next.js
+	handle {
+		reverse_proxy localhost:3000
+	}
+}
