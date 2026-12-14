@@ -481,7 +481,7 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1),
 | `GET /api/rides/active` | Rider / Driver | none | `{ ride: RideDTO \| null }` | Restores UI after refresh. Runs lazy expiry. |
 | `GET /api/rides/:id` | Rider / Driver / Admin | `id` | `{ ride: RideDTO }` | Only the rider, the assigned driver, an offered driver (limited view, while REQUESTED) or admin. Runs lazy expiry. |
 | `POST /api/rides/:id/cancel` | Rider / Driver | `{ reason?: string ≤200 }` | `{ ride: RideDTO }` | Allowed per state table. Emits `ride:status`; if it was REQUESTED, emits `ride:offer:closed` to offered drivers. |
-| `POST /api/rides/:id/rate` | Rider | `{ score: int 1-5, comment?: string ≤500 }` | `{ rating: { score, comment } }` | Only COMPLETED, own ride, once (409). Transaction: create Rating, update driver `ratingAvg`/`ratingCount`. |
+| `POST /api/rides/:id/rate` | Rider | `{ score: int 1-5, comment?: string ≤500 }` | `{ rating: { score, comment } }` | 201. Only COMPLETED, own ride, once (409 `CONFLICT`; the unique `rideId` catches double clicks). Transaction: create Rating, then one atomic `UPDATE` sets `ratingAvg = (avg×count + score)/(count+1)`, `ratingCount + 1`. |
 
 ### 5.5 Rides (driver side)
 
@@ -490,7 +490,7 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1),
 | `POST /api/rides/:id/accept` | Driver | none | `{ ride: RideDTO }` | Checks driver approved, online, no active ride. Conditional update `WHERE status=REQUESTED AND driverId IS NULL AND offeredDriverIds HAS me AND requestedAt >= now-60s`. 0 rows → 409 `RIDE_TAKEN`. Emits `ride:accepted`, `ride:status`, `ride:offer:closed`. |
 | `POST /api/rides/:id/reject` | Driver | none | `{ ok: true }` | Atomically removes driver from `offeredDriverIds` (`array_remove`). If the list becomes empty → `NO_DRIVER` + emit to rider. |
 | `POST /api/rides/:id/arrived` | Driver | none | `{ ride: RideDTO }` | ACCEPTED → ARRIVED. |
-| `POST /api/rides/:id/start` | Driver | `{ otp: /^\d{4}$/ }` | `{ ride: RideDTO }` | ARRIVED → STARTED only if OTP matches (constant-time compare). Wrong → 400 `INVALID_OTP`. |
+| `POST /api/rides/:id/start` | Driver | `{ otp: /^\d{4}$/ }` | `{ ride: RideDTO }` | ARRIVED → STARTED only if OTP matches (constant-time compare). Wrong → 400 `INVALID_OTP`. After 5 tries in 10 min for one ride → 429 `RATE_LIMITED` (a 4-digit code is guessable). |
 | `POST /api/rides/:id/complete` | Driver | none | `{ ride: RideDTO }` | STARTED → COMPLETED. Fare stays the upfront fare. |
 
 ### 5.6 Driver profile
@@ -502,7 +502,7 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1),
 | `GET /api/driver/offers` | Driver | none | `{ offers: [{ rideId, vehicleType, pickup, drop, distanceKm, durationMin, fare, pickupDistanceKm, expiresAt }] }` | Open offers for this driver (still REQUESTED, < 60 s old). Polling fallback for the `ride:offer` socket event; added in Phase 5. |
 | `PATCH /api/driver/status` | Driver | `{ isOnline: boolean }` | `{ isOnline }` | 403 unless APPROVED. Can't go offline with an active ride (409). |
 | `PATCH /api/driver/location` | Driver | `Point` | `{ ok: true }` | Fallback for when the socket is down. Updates lat/lng/lastSeenAt. |
-| `GET /api/driver/earnings?range=today\|week\|month\|all` | Driver | query | `{ total, rideCount, avgFare, daily: [{ date, amount, rides }], ratingAvg, ratingCount }` | Sum of `fare` over COMPLETED rides (driver keeps 100%; commission is a future idea). |
+| `GET /api/driver/earnings?range=today\|week\|month\|all` | Driver | query | `{ total, rideCount, avgFare, daily: [{ date, amount, rides }], ratingAvg, ratingCount }` | Default range `week`. Sum of `fare` (paise) over COMPLETED rides by `completedAt`; days are India time (UTC+5:30), `week` = last 7 local days incl. today, `month` = 30. Driver keeps 100%; commission is a future idea. |
 
 ### 5.7 Admin
 

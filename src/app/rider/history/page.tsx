@@ -1,11 +1,13 @@
-import { ComingSoon } from "@/components/ui/ComingSoon";
+import type { Metadata } from "next";
+import { RideHistory } from "@/components/history/RideHistory";
+
+export const metadata: Metadata = { title: "My rides · RideX" };
 
 export default function RiderHistory() {
   return (
-    <ComingSoon
-      phase="Phase 7"
-      title="My rides"
-      text="Your past rides and ratings will appear here."
-    />
+    <div className="mx-auto max-w-2xl space-y-4">
+      <h1 className="text-2xl font-bold text-zinc-900">My rides</h1>
+      <RideHistory role="rider" />
+    </div>
   );
 }

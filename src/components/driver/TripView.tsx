@@ -3,7 +3,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { TripActions } from "@/components/driver/TripActions";
 import { LazyMap } from "@/components/map/LazyMap";
+import { TripSummary } from "@/components/ride/TripSummary";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { DRIVER_ME_KEY } from "@/hooks/useDriverMe";
@@ -12,6 +14,7 @@ import { rideKey, useRide, type RideView } from "@/hooks/useRide";
 import { useRideRealtime } from "@/hooks/useRideRealtime";
 import { apiFetch } from "@/lib/api-client";
 import { formatDistance, formatDuration, formatINR } from "@/lib/format";
+import type { RouteGeometry } from "@/lib/osrm";
 
 const TITLE: Record<RideView["status"], string> = {
   REQUESTED: "Ride request",
@@ -55,7 +58,12 @@ export function TripView({ id }: { id: string }) {
   return (
     <div className="-mx-4 -my-6 flex h-[calc(100dvh-6.5rem)] flex-col md:flex-row">
       <div className="relative h-[42%] shrink-0 md:order-2 md:h-full md:flex-1">
-        <LazyMap pickup={ride.pickup} drop={ride.drop} driver={gps.position} />
+        <LazyMap
+          pickup={ride.pickup}
+          drop={ride.drop}
+          driver={gps.position}
+          route={(ride.routeGeometry as RouteGeometry | null) ?? null}
+        />
       </div>
       <aside className="flex-1 space-y-4 overflow-y-auto bg-white p-4 md:order-1 md:w-[400px] md:flex-none md:border-r md:border-zinc-200">
         <div>
@@ -100,11 +108,8 @@ export function TripView({ id }: { id: string }) {
           </p>
         </div>
 
-        {active && (
-          <div className="rounded-xl border border-dashed border-zinc-300 p-3 text-sm text-zinc-600">
-            Arrived → Start with OTP → Complete buttons arrive in Phase 7.
-          </div>
-        )}
+        {ride.status === "COMPLETED" && <TripSummary ride={ride} audience="driver" />}
+        {active && <TripActions ride={ride} />}
         {active && gps.error && <Alert>{gps.error}</Alert>}
         {cancel.isError && <Alert>{cancel.error.message}</Alert>}
         {canCancel &&

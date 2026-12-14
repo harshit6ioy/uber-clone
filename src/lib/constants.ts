@@ -15,3 +15,10 @@ export const PAGE_SIZE_MAX = 50;
 export const ACTIVE_RIDE_STATUSES = ["ACCEPTED", "ARRIVED", "STARTED"] as const;
 export const RIDER_ACTIVE_STATUSES = ["REQUESTED", ...ACTIVE_RIDE_STATUSES] as const;
 export const TERMINAL_RIDE_STATUSES = ["COMPLETED", "CANCELLED", "NO_DRIVER"] as const;
+
+// Wrong-OTP guard: a 4-digit code is guessable, so cap attempts per ride.
+export const OTP_MAX_ATTEMPTS = 5;
+export const OTP_WINDOW_MS = 10 * 60_000;
+
+// Earnings and history group days in India time (UTC+5:30, no daylight saving).
+export const APP_TZ_OFFSET_MIN = 330;

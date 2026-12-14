@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { LazyMap } from "@/components/map/LazyMap";
 import { DriverCard } from "@/components/ride/DriverCard";
+import { RatingForm } from "@/components/ride/RatingForm";
+import { TripSummary } from "@/components/ride/TripSummary";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { useSecondsLeft } from "@/components/ui/Countdown";
@@ -112,6 +114,12 @@ export function RideTracker({ id }: { id: string }) {
         {ride.status === "REQUESTED" && <Searching ride={ride} onExpired={() => refetch()} />}
         {ride.driver && !finished && <DriverCard driver={ride.driver} />}
         {ride.otp && <Otp code={ride.otp} />}
+        {ride.status === "COMPLETED" && (
+          <>
+            <TripSummary ride={ride} audience="rider" />
+            {ride.driver && <RatingForm ride={ride} />}
+          </>
+        )}
 
         <div className="space-y-2 rounded-xl border border-zinc-200 p-3 text-sm">
           <p className="flex gap-2">

@@ -4,20 +4,24 @@ import {
   ACTIVE_RIDE_STATUSES,
   MAX_OFFERS,
   OFFER_TIMEOUT_MS,
+  OTP_MAX_ATTEMPTS,
+  OTP_WINDOW_MS,
   RIDER_ACTIVE_STATUSES,
 } from "@/lib/constants";
+import { type EarningsRange, rangeStart, summarize } from "@/lib/earnings";
 import { calculateFare } from "@/lib/fare";
 import { haversineKm } from "@/lib/haversine";
 import { findNearbyDrivers } from "@/lib/matching";
 import { getRoute } from "@/lib/osrm";
-import { generateOtp } from "@/lib/otp";
+import { generateOtp, otpMatches } from "@/lib/otp";
 import { getPricingRules } from "@/lib/pricing";
 import { prisma } from "@/lib/prisma";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { emitToRooms } from "@/lib/realtime";
 import { rideInclude, type RideWithRelations } from "@/lib/ride-dto";
-import { CANCELLABLE_BY } from "@/lib/ride-state";
+import { allowedFrom, CANCELLABLE_BY } from "@/lib/ride-state";
 import { rooms } from "@/lib/socket-events";
-import type { CreateRideInput } from "@/lib/validators/ride";
+import type { CreateRideInput, RateRideInput } from "@/lib/validators/ride";
 
 // Ride business rules live here; route handlers stay thin.
 // Every status change is ONE conditional updateMany: the WHERE clause re-checks
@@ -320,4 +324,109 @@ export async function listRides(
     prisma.ride.count({ where: fullWhere }),
   ]);
   return { items, total };
+}
+
+// ---- Trip lifecycle (assigned driver only): ACCEPTED → ARRIVED → STARTED → COMPLETED ----
+
+const otpLimiter = createRateLimiter({ limit: OTP_MAX_ATTEMPTS, windowMs: OTP_WINDOW_MS });
+
+/** Loads the ride and checks the caller is its assigned driver. */
+async function rideForDriver(rideId: string, driverUserId: string) {
+  const ride = await loadRide(rideId);
+  if (ride.driver?.userId !== driverUserId) throw new AppError("NOT_FOUND", "Ride not found");
+  return ride;
+}
+
+async function moveTo(
+  ride: RideWithRelations,
+  to: "ARRIVED" | "STARTED" | "COMPLETED",
+  stamp: "arrivedAt" | "startedAt" | "completedAt",
+  message: string,
+) {
+  const result = await prisma.ride.updateMany({
+    where: { id: ride.id, driverId: ride.driver!.id, status: { in: allowedFrom(to) } },
+    data: { status: to, [stamp]: new Date() },
+  });
+  if (result.count === 0) throw new AppError("INVALID_TRANSITION", message);
+  const updated = await loadRide(ride.id);
+  announceStatus(updated);
+  return updated;
+}
+
+export async function markArrived(rideId: string, driverUserId: string) {
+  const ride = await rideForDriver(rideId, driverUserId);
+  return moveTo(ride, "ARRIVED", "arrivedAt", "This ride can't be marked arrived now");
+}
+
+export async function startRide(rideId: string, driverUserId: string, otp: string) {
+  const ride = await rideForDriver(rideId, driverUserId);
+  if (ride.status !== "ARRIVED") {
+    throw new AppError("INVALID_TRANSITION", "Mark yourself arrived before starting the trip");
+  }
+  // 4 digits = 10,000 guesses, so a few tries per ride and then a pause.
+  if (!otpLimiter(ride.id).allowed) {
+    throw new AppError("RATE_LIMITED", "Too many wrong codes. Ask the rider and try again later");
+  }
+  if (!otpMatches(ride.otp, otp)) throw new AppError("INVALID_OTP", "That code is not correct");
+  return moveTo(ride, "STARTED", "startedAt", "This trip can't be started now");
+}
+
+export async function completeRide(rideId: string, driverUserId: string) {
+  const ride = await rideForDriver(rideId, driverUserId);
+  return moveTo(ride, "COMPLETED", "completedAt", "This trip can't be completed now");
+}
+
+export async function rateRide(rideId: string, riderId: string, input: RateRideInput) {
+  const ride = await loadRide(rideId);
+  if (ride.riderId !== riderId) throw new AppError("NOT_FOUND", "Ride not found");
+  if (ride.status !== "COMPLETED" || !ride.driver) {
+    throw new AppError("INVALID_TRANSITION", "You can rate a ride after it's completed");
+  }
+  if (ride.rating) throw new AppError("CONFLICT", "You already rated this ride");
+  const driverId = ride.driver.id;
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const rating = await tx.rating.create({
+        data: { rideId, riderId, driverId, score: input.score, comment: input.comment || null },
+        select: { score: true, comment: true },
+      });
+      // Same formula as nextAverage() in rating.ts, done atomically by Postgres.
+      await tx.$executeRaw`
+        UPDATE "DriverProfile"
+        SET "ratingAvg" = ("ratingAvg" * "ratingCount" + ${input.score}) / ("ratingCount" + 1),
+            "ratingCount" = "ratingCount" + 1
+        WHERE id = ${driverId}`;
+      return rating;
+    });
+  } catch (err) {
+    // rideId is unique on Rating: a double-click loses here instead of counting twice.
+    if ((err as { code?: string }).code === "P2002") {
+      throw new AppError("CONFLICT", "You already rated this ride");
+    }
+    throw err;
+  }
+}
+
+export async function getEarnings(driverUserId: string, range: EarningsRange) {
+  const profile = await prisma.driverProfile.findUnique({
+    where: { userId: driverUserId },
+    select: { id: true, ratingAvg: true, ratingCount: true },
+  });
+  if (!profile) throw new AppError("FORBIDDEN", "Add your vehicle details first");
+  const since = rangeStart(range);
+  const trips = await prisma.ride.findMany({
+    where: {
+      driverId: profile.id,
+      status: "COMPLETED",
+      ...(since ? { completedAt: { gte: since } } : {}),
+    },
+    select: { fare: true, completedAt: true },
+  });
+  return {
+    range,
+    ...summarize(trips),
+    ratingAvg: profile.ratingAvg,
+    ratingCount: profile.ratingCount,
+  };
 }

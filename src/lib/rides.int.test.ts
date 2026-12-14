@@ -85,6 +85,7 @@ describe.skipIf(!runDb)("rides (database)", () => {
 
   afterAll(async () => {
     const ids = [riderId, ...drivers.map((d) => d.userId)];
+    await prisma.rating.deleteMany({ where: { riderId } });
     await prisma.ride.deleteMany({ where: { riderId } });
     await prisma.driverProfile.deleteMany({ where: { userId: { in: ids } } });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
@@ -197,5 +198,84 @@ describe.skipIf(!runDb)("rides (database)", () => {
       await prisma.ride.deleteMany({ where: { riderId: otherRider.id } });
       await prisma.user.delete({ where: { id: otherRider.id } });
     }
+  });
+
+  it("runs a full trip: arrived → OTP start → complete → rating → earnings", async () => {
+    const { ride } = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    const [me, other] = drivers;
+    await rides.acceptRide(ride.id, me.userId);
+
+    // Steps can't be skipped, and only the assigned driver can move the trip.
+    await expect(rides.startRide(ride.id, me.userId, ride.otp)).rejects.toMatchObject({
+      code: "INVALID_TRANSITION",
+    });
+    await expect(rides.completeRide(ride.id, me.userId)).rejects.toMatchObject({
+      code: "INVALID_TRANSITION",
+    });
+    await expect(rides.markArrived(ride.id, other.userId)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+
+    expect((await rides.markArrived(ride.id, me.userId)).status).toBe("ARRIVED");
+    const wrong = ride.otp === "0000" ? "1111" : "0000";
+    await expect(rides.startRide(ride.id, me.userId, wrong)).rejects.toMatchObject({
+      code: "INVALID_OTP",
+    });
+    const started = await rides.startRide(ride.id, me.userId, ride.otp);
+    expect(started.status).toBe("STARTED");
+    expect(started.startedAt).toBeInstanceOf(Date);
+    // Once started, nobody can cancel.
+    await expect(rides.cancelRide(ride.id, { id: riderId, role: "RIDER" })).rejects.toMatchObject({
+      code: "INVALID_TRANSITION",
+    });
+
+    const done = await rides.completeRide(ride.id, me.userId);
+    expect(done).toMatchObject({ status: "COMPLETED", fare: 12500 });
+
+    const before = await prisma.driverProfile.findUniqueOrThrow({ where: { id: me.profileId } });
+    await expect(
+      rides.rateRide(ride.id, riderId, { score: 4, comment: "Smooth" }),
+    ).resolves.toEqual({ score: 4, comment: "Smooth" });
+    await expect(rides.rateRide(ride.id, riderId, { score: 5 })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    const after = await prisma.driverProfile.findUniqueOrThrow({ where: { id: me.profileId } });
+    expect(after.ratingCount).toBe(before.ratingCount + 1);
+    expect(after.ratingAvg).toBeCloseTo(
+      (before.ratingAvg * before.ratingCount + 4) / (before.ratingCount + 1),
+      10,
+    );
+
+    const earnings = await rides.getEarnings(me.userId, "today");
+    expect(earnings.total).toBeGreaterThanOrEqual(12500);
+    expect(earnings.rideCount).toBeGreaterThanOrEqual(1);
+    expect(earnings.ratingCount).toBe(after.ratingCount);
+  });
+
+  it("only lets the rider rate a completed ride", async () => {
+    const { ride } = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    await rides.acceptRide(ride.id, drivers[0].userId);
+    await expect(rides.rateRide(ride.id, riderId, { score: 5 })).rejects.toMatchObject({
+      code: "INVALID_TRANSITION",
+    });
+    await expect(rides.rateRide(ride.id, drivers[0].userId, { score: 5 })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("locks OTP attempts after too many wrong codes", async () => {
+    const { ride } = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    await rides.acceptRide(ride.id, drivers[0].userId);
+    await rides.markArrived(ride.id, drivers[0].userId);
+    const wrong = ride.otp === "0000" ? "1111" : "0000";
+    for (let i = 0; i < 5; i++) {
+      await expect(rides.startRide(ride.id, drivers[0].userId, wrong)).rejects.toMatchObject({
+        code: "INVALID_OTP",
+      });
+    }
+    // Even the right code waits now.
+    await expect(rides.startRide(ride.id, drivers[0].userId, ride.otp)).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+    });
   });
 });
