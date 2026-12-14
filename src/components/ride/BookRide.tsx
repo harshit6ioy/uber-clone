@@ -56,13 +56,15 @@ export function BookRide() {
       }),
     onSuccess: (d) => router.push(`/rider/ride/${d.ride.id}`),
     onError: (err) => {
-      const rideId = (err as ApiClientError).details as { rideId?: string } | undefined;
-      if (err instanceof ApiClientError && err.code === "ACTIVE_RIDE_EXISTS" && rideId?.rideId) {
-        router.push(`/rider/ride/${rideId.rideId}`);
+      // The server says "you already have a ride" and tells us its id: go there.
+      const details = (err as ApiClientError).details as { rideId?: string } | undefined;
+      if (err instanceof ApiClientError && err.code === "ACTIVE_RIDE_EXISTS" && details?.rideId) {
+        router.push(`/rider/ride/${details.rideId}`);
       }
     },
   });
 
+  /** Fill pickup or drop. After the pickup is set, the next map tap sets the drop. */
   function setField(field: Field, place: Place) {
     if (field === "pickup") {
       setPickup(place);
@@ -74,6 +76,7 @@ export function BookRide() {
 
   async function onMapClick(point: LatLng) {
     const field = active;
+    // Show the pin at once, then replace the text when the address lookup returns.
     setField(field, { ...point, address: "Finding address…" });
     setField(field, { ...point, address: await addressFor(point) });
   }

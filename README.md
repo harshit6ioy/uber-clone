@@ -6,7 +6,7 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 
 > Educational project. Not affiliated with Uber.
 
-**Status:** all 9 build phases are done: auth with roles, map booking with real routes and fares, driver matching, live tracking over Socket.IO with a polling fallback, OTP start, ratings, earnings and an admin dashboard. Deploy guide: [docs/DEPLOY.md](docs/DEPLOY.md). Full design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Status:** all 9 build phases are done: auth with roles, map booking with real routes and fares, driver matching, live tracking over Socket.IO with a polling fallback, OTP start, ratings, earnings and an admin dashboard. Deploy guide: [docs/DEPLOY.md](docs/DEPLOY.md). Full design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Interview guide to the code: [docs/CODE_WALKTHROUGH.md](docs/CODE_WALKTHROUGH.md).
 
 | Live tracking | Trip complete and rating |
 |---|---|

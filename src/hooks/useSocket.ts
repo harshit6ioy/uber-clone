@@ -8,7 +8,10 @@ import { apiFetch } from "@/lib/api-client";
 // If the socket server is down or not configured, everything still works
 // through TanStack Query polling; sockets only make updates instant.
 
+// Module-level variables = shared by every component in this tab.
 let socket: Socket | null = null;
+// While the first connection is being set up, other callers wait on this same
+// promise instead of opening a second connection.
 let connecting: Promise<Socket | null> | null = null;
 
 async function fetchToken(): Promise<string | null> {
@@ -29,7 +32,7 @@ async function getSocket(): Promise<Socket | null> {
       connecting = null;
       return null;
     }
-    const s = io(url, {
+    const newSocket = io(url, {
       // auth as a function: each reconnect asks for a fresh token (they expire after 1 h).
       auth: (cb) => {
         void fetchToken().then((t) => cb({ token: t ?? token }));
@@ -37,8 +40,8 @@ async function getSocket(): Promise<Socket | null> {
       transports: ["websocket", "polling"],
       reconnectionDelayMax: 10_000,
     });
-    socket = s;
-    return s;
+    socket = newSocket;
+    return newSocket;
   })();
   return connecting;
 }
@@ -50,8 +53,9 @@ export function disconnectSocket() {
   connecting = null;
 }
 
+/** Gives a component the shared socket (or null while connecting / if disabled). */
 export function useSocket() {
-  const [s, setS] = useState<Socket | null>(socket);
+  const [sharedSocket, setSharedSocket] = useState<Socket | null>(socket);
   const [connected, setConnected] = useState(Boolean(socket?.connected));
 
   useEffect(() => {
@@ -62,7 +66,7 @@ export function useSocket() {
     void getSocket().then((sock) => {
       if (cancelled || !sock) return;
       current = sock;
-      setS(sock);
+      setSharedSocket(sock);
       setConnected(sock.connected);
       sock.on("connect", onConnect);
       sock.on("disconnect", onDisconnect);
@@ -74,17 +78,18 @@ export function useSocket() {
     };
   }, []);
 
-  return { socket: s, connected };
+  return { socket: sharedSocket, connected };
 }
 
 /** Subscribe to a server event while the component is mounted. */
 export function useSocketEvent<T>(event: string, handler: (payload: T) => void) {
-  const { socket: s } = useSocket();
+  const { socket: sharedSocket } = useSocket();
   useEffect(() => {
-    if (!s) return;
-    s.on(event, handler);
+    if (!sharedSocket) return;
+    sharedSocket.on(event, handler);
+    // Cleanup: stop listening when the component unmounts or the handler changes.
     return () => {
-      s.off(event, handler);
+      sharedSocket.off(event, handler);
     };
-  }, [s, event, handler]);
+  }, [sharedSocket, event, handler]);
 }

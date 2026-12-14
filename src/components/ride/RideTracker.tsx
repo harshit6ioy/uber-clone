@@ -73,7 +73,7 @@ export function RideTracker({ id }: { id: string }) {
   if (isPending) return <div className="h-96 animate-pulse rounded-2xl bg-zinc-100" />;
   if (isError) return <Alert>{error.message}</Alert>;
 
-  const s = STATUS_TEXT[ride.status];
+  const statusText = STATUS_TEXT[ride.status];
   const canCancel = ["REQUESTED", "ACCEPTED", "ARRIVED"].includes(ride.status);
   const finished = ["COMPLETED", "CANCELLED", "NO_DRIVER"].includes(ride.status);
   const driverPos =
@@ -93,8 +93,8 @@ export function RideTracker({ id }: { id: string }) {
       </div>
       <aside className="flex-1 space-y-4 overflow-y-auto bg-white p-4 md:order-1 md:w-[400px] md:flex-none md:border-r md:border-zinc-200">
         <div>
-          <h1 className="text-xl font-bold text-zinc-900">{s.title}</h1>
-          {s.text && <p className="text-sm text-zinc-600">{s.text}</p>}
+          <h1 className="text-xl font-bold text-zinc-900">{statusText.title}</h1>
+          {statusText.text && <p className="text-sm text-zinc-600">{statusText.text}</p>}
           {inRide && (
             <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
               <span

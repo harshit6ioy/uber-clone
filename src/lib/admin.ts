@@ -27,51 +27,62 @@ export async function getStats(now = new Date()) {
   const today = rangeStart("today", now)!;
   const weekStart = rangeStart("week", now)!;
 
-  const [riders, drivers, pending, approved, online, byStatus, todayGroups, revenue, week] =
-    await Promise.all([
-      prisma.user.count({ where: { role: "RIDER" } }),
-      prisma.user.count({ where: { role: "DRIVER" } }),
-      prisma.driverProfile.count({ where: { status: "PENDING" } }),
-      prisma.driverProfile.count({ where: { status: "APPROVED" } }),
-      prisma.driverProfile.count({ where: { status: "APPROVED", isOnline: true } }),
-      prisma.ride.groupBy({ by: ["status"], _count: { _all: true } }),
-      prisma.ride.groupBy({
-        by: ["status"],
-        where: { requestedAt: { gte: today } },
-        _count: { _all: true },
-      }),
-      prisma.ride.aggregate({
-        where: { status: "COMPLETED", completedAt: { gte: today } },
-        _sum: { fare: true },
-        _count: { _all: true },
-      }),
-      prisma.ride.findMany({
-        where: {
-          OR: [{ requestedAt: { gte: weekStart } }, { completedAt: { gte: weekStart } }],
-        },
-        select: { status: true, fare: true, requestedAt: true, completedAt: true },
-      }),
-    ]);
+  // Run all the counts in parallel; each one is a simple query.
+  const [
+    riders,
+    drivers,
+    pending,
+    approved,
+    online,
+    allTimeByStatus,
+    todayByStatus,
+    completedTodayTotals,
+    ridesThisWeek,
+  ] = await Promise.all([
+    prisma.user.count({ where: { role: "RIDER" } }),
+    prisma.user.count({ where: { role: "DRIVER" } }),
+    prisma.driverProfile.count({ where: { status: "PENDING" } }),
+    prisma.driverProfile.count({ where: { status: "APPROVED" } }),
+    prisma.driverProfile.count({ where: { status: "APPROVED", isOnline: true } }),
+    prisma.ride.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.ride.groupBy({
+      by: ["status"],
+      where: { requestedAt: { gte: today } },
+      _count: { _all: true },
+    }),
+    prisma.ride.aggregate({
+      where: { status: "COMPLETED", completedAt: { gte: today } },
+      _sum: { fare: true },
+      _count: { _all: true },
+    }),
+    prisma.ride.findMany({
+      where: {
+        OR: [{ requestedAt: { gte: weekStart } }, { completedAt: { gte: weekStart } }],
+      },
+      select: { status: true, fare: true, requestedAt: true, completedAt: true },
+    }),
+  ]);
 
+  // Start every status at 0 so the chart shows statuses that have no rides yet.
   const ridesByStatus = Object.fromEntries(ALL_STATUSES.map((s) => [s, 0])) as Record<
     RideStatus,
     number
   >;
-  for (const g of byStatus) ridesByStatus[g.status] = g._count._all;
-  const todayCount = (s: RideStatus) => todayGroups.find((g) => g.status === s)?._count._all ?? 0;
+  for (const g of allTimeByStatus) ridesByStatus[g.status] = g._count._all;
+  const todayCount = (s: RideStatus) => todayByStatus.find((g) => g.status === s)?._count._all ?? 0;
 
   return {
     users: { riders, drivers },
     drivers: { pending, approved, online },
     rides: {
-      today: todayGroups.reduce((n, g) => n + g._count._all, 0),
-      completedToday: revenue._count._all,
+      today: todayByStatus.reduce((n, g) => n + g._count._all, 0),
+      completedToday: completedTodayTotals._count._all,
       cancelledToday: todayCount("CANCELLED") + todayCount("NO_DRIVER"),
       active: RIDER_ACTIVE_STATUSES.reduce((n, s) => n + ridesByStatus[s], 0),
     },
-    revenueToday: revenue._sum.fare ?? 0,
+    revenueToday: completedTodayTotals._sum.fare ?? 0,
     ridesByStatus,
-    last7Days: dailySeries(week, 7, now),
+    last7Days: dailySeries(ridesThisWeek, 7, now),
   };
 }
 
@@ -156,12 +167,10 @@ export async function listAllRides(opts: {
   limit: number;
 }) {
   await expireStaleRequests();
-  const where: Prisma.RideWhereInput =
-    opts.status === "ACTIVE"
-      ? { status: { in: [...RIDER_ACTIVE_STATUSES] } }
-      : opts.status
-        ? { status: opts.status }
-        : {};
+  // "ACTIVE" is a shortcut filter meaning "any status where the ride is still going".
+  let where: Prisma.RideWhereInput = {};
+  if (opts.status === "ACTIVE") where = { status: { in: [...RIDER_ACTIVE_STATUSES] } };
+  else if (opts.status) where = { status: opts.status };
   const [items, total] = await Promise.all([
     prisma.ride.findMany({
       where,

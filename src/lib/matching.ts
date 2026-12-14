@@ -3,6 +3,13 @@ import { ACTIVE_RIDE_STATUSES, DRIVER_STALE_MS, MATCH_RADIUS_KM } from "@/lib/co
 import { haversineKm, type LatLng } from "@/lib/haversine";
 import { prisma } from "@/lib/prisma";
 
+// How we find nearby drivers, in two steps:
+//   1. Database: a cheap "box" filter on lat/lng (uses an index) plus the rules
+//      online + approved + active + seen in the last 30 s + not on a trip.
+//   2. Code: the exact Haversine distance for those few drivers, keep the ones
+//      within 5 km, nearest first.
+// Step 1 throws away almost everyone fast; step 2 is exact. No PostGIS needed.
+
 export type CandidateDriver = {
   id: string;
   userId: string;

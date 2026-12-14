@@ -6,6 +6,7 @@ These are permanent instructions for anyone (human or AI) working on this reposi
 RideX is an educational Uber-like ride-booking app with three roles: **Rider**, **Driver**, **Admin**. It must be a real, working full-stack app, simple enough for a fresher to explain in an interview.
 
 - `README.md`: product overview and interview story.
+- `docs/CODE_WALKTHROUGH.md`: plain-English tour of the code for interviews. Keep it in sync when a flow it describes changes.
 - `docs/ARCHITECTURE.md`: the **source of truth** for schema, API contracts, socket events, state machine, folder structure and roadmap. If code and that doc disagree, fix one of them in the same change.
 
 ## Golden rules
