@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { Button } from "@/components/ui/Button";
 
@@ -17,7 +18,6 @@ export function AppShell({
   nav: NavItem[];
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
   const { data: session } = useSession();
 
   return (
@@ -39,24 +39,36 @@ export function AppShell({
             </Button>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2">
-          {nav.map((item) => {
-            const active =
-              pathname === item.href ||
-              (item.href !== nav[0].href && pathname.startsWith(item.href));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium ${active ? "bg-emerald-50 text-emerald-700" : "text-zinc-600 hover:bg-zinc-100"}`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
+        <Suspense fallback={<NavLinks nav={nav} pathname="" />}>
+          <CurrentNav nav={nav} />
+        </Suspense>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
     </div>
+  );
+}
+
+// usePathname() is request data in Next 16, so it lives behind a Suspense boundary.
+function CurrentNav({ nav }: { nav: NavItem[] }) {
+  return <NavLinks nav={nav} pathname={usePathname()} />;
+}
+
+function NavLinks({ nav, pathname }: { nav: NavItem[]; pathname: string }) {
+  return (
+    <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2">
+      {nav.map((item) => {
+        const active =
+          pathname === item.href || (item.href !== nav[0].href && pathname.startsWith(item.href));
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium ${active ? "bg-emerald-50 text-emerald-700" : "text-zinc-600 hover:bg-zinc-100"}`}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }

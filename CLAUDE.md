@@ -42,6 +42,8 @@ npm run simulate:driver -- --email driver.car@ridex.dev   # fake moving driver
 - A `GET` route handler that reads the DB must call `await connection()` (from `next/server`) first, or it gets prerendered at build time.
 - Never swallow Next.js internal errors in a `try/catch`: call `unstable_rethrow(err)` first (`handle()` in `src/lib/api.ts` already does).
 - `params` and `searchParams` are Promises: `const { id } = await params`.
+- Client hooks that read the URL (`usePathname`, `useParams`, `useSearchParams`) must sit inside `<Suspense>`, or the build fails on dynamic routes.
+- Visited pages stay mounted but hidden (React `<Activity>`); effects clean up and re-run when you return. Third-party DOM widgets (Leaflet) must be torn down on hide: always render maps through `LazyMap`. Clear cached "active ride" data when a trip ends so dashboards don't redirect back.
 - Route protection lives in `src/proxy.ts` (not `middleware.ts`). Lint with `eslint .` (`next lint` is gone).
 
 ## Auth specifics
@@ -104,6 +106,7 @@ npm run simulate:driver -- --email driver.car@ridex.dev   # fake moving driver
 - Comments explain *why*, not *what*. Add a short comment on any interview-worthy decision (race-safe accept, lazy expiry, paise).
 
 ## Testing rules
+- DB integration tests (`*.int.test.ts`) run only with `RUN_DB_TESTS=1` (CI sets it). Locally: `RUN_DB_TESTS=1 DATABASE_URL=... npx vitest run src/lib/rides.int.test.ts`.
 - Pure logic in `src/lib/` gets a colocated `*.test.ts` (Vitest): fare, haversine, matching filter, state machine, OTP, DTO masking, validators.
 - Mock `fetch` for OSRM/Nominatim tests; never hit real external APIs in tests.
 - Before marking a phase done: `npm run check` passes **and** the phase's manual scenario (ARCHITECTURE.md §12) works in two browsers (rider + driver, one incognito).

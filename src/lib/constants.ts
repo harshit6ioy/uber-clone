@@ -6,6 +6,7 @@ export const DRIVER_STALE_MS = 30_000; // driver ignored if no location for 30 s
 export const OFFER_TIMEOUT_MS = 60_000; // REQUESTED → NO_DRIVER after 60 s
 export const LOCATION_INTERVAL_MS = 5_000; // driver sends GPS every ~5 s
 export const ACTIVE_RIDE_POLL_MS = 10_000; // polling safety net while a ride is active
+export const SEARCH_POLL_MS = 3_000; // faster polling while searching for a driver / waiting for offers
 
 export const PAGE_SIZE_DEFAULT = 20;
 export const PAGE_SIZE_MAX = 50;

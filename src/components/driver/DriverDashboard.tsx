@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { OffersPanel } from "@/components/driver/OffersPanel";
 import { LazyMap } from "@/components/map/LazyMap";
 import { Alert } from "@/components/ui/Alert";
 import { DRIVER_ME_KEY, useDriverMe, type DriverProfileDTO } from "@/hooks/useDriverMe";
@@ -102,9 +103,7 @@ function OnlinePanel({ profile }: { profile: DriverProfileDTO }) {
           <VehicleSummary p={profile} />
         </div>
 
-        <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-sm text-zinc-600">
-          Ride requests will pop up here (Phase 5).
-        </div>
+        {online && <OffersPanel />}
       </aside>
     </div>
   );
@@ -115,12 +114,14 @@ export function DriverDashboard() {
   const { data, isPending, isError, error, refetch } = useDriverMe();
   const profile = data?.driverProfile;
   const needsOnboarding = data && !profile;
+  const activeRideId = data?.activeRide?.id;
 
   useEffect(() => {
     if (needsOnboarding) router.replace("/driver/onboarding");
-  }, [needsOnboarding, router]);
+    else if (activeRideId) router.replace(`/driver/trip/${activeRideId}`); // resume the trip
+  }, [needsOnboarding, activeRideId, router]);
 
-  if (isPending || needsOnboarding)
+  if (isPending || needsOnboarding || activeRideId)
     return <div className="h-80 animate-pulse rounded-2xl bg-zinc-100" />;
   if (isError)
     return (

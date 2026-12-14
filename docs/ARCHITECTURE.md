@@ -499,6 +499,7 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1),
 |---|---|---|---|---|
 | `POST /api/driver/onboard` | Driver | `{ vehicleType, vehicleNo: string 4-15 (normalized uppercase, no spaces), vehicleName: string 2-60 }` | `{ driverProfile }` | Creates profile as PENDING. If REJECTED, re-submitting updates it and resets to PENDING. 409 if vehicle number taken. |
 | `GET /api/driver/me` | Driver | none | `{ driverProfile, activeRide: RideDTO \| null }` | |
+| `GET /api/driver/offers` | Driver | none | `{ offers: [{ rideId, vehicleType, pickup, drop, distanceKm, durationMin, fare, pickupDistanceKm, expiresAt }] }` | Open offers for this driver (still REQUESTED, < 60 s old). Polling fallback for the `ride:offer` socket event; added in Phase 5. |
 | `PATCH /api/driver/status` | Driver | `{ isOnline: boolean }` | `{ isOnline }` | 403 unless APPROVED. Can't go offline with an active ride (409). |
 | `PATCH /api/driver/location` | Driver | `Point` | `{ ok: true }` | Fallback for when the socket is down. Updates lat/lng/lastSeenAt. |
 | `GET /api/driver/earnings?range=today\|week\|month\|all` | Driver | query | `{ total, rideCount, avgFare, daily: [{ date, amount, rides }], ratingAvg, ratingCount }` | Sum of `fare` over COMPLETED rides (driver keeps 100%; commission is a future idea). |
@@ -707,8 +708,9 @@ ridex/
 │   │   ├── fare.ts (+ fare.test.ts)
 │   │   ├── matching.ts / haversine.ts (+ tests)
 │   │   ├── ride-state.ts (+ test)
-│   │   ├── ride-expiry.ts
 │   │   ├── ride-dto.ts              # toRideDTO(ride, viewer) hides OTP etc.
+│   │   ├── rides.ts                 # ride service: create, accept, reject, cancel, offers, expiry
+│   │   ├── otp.ts                   # generateOtp, otpMatches (constant time)
 │   │   ├── driver.ts                # driver profile helpers + online/offline rules
 │   │   ├── osrm.ts / geocode.ts
 │   │   ├── ttl-cache.ts             # in-memory cache + 1 req/s throttle for Nominatim

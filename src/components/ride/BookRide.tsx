@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { LazyMap } from "@/components/map/LazyMap";
 import { PlaceField, type Place } from "@/components/ride/PlaceField";
 import { VehicleOption } from "@/components/ride/VehicleOption";
@@ -9,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import type { VehicleType } from "@/generated/prisma/enums";
 import { useFareEstimate } from "@/hooks/useFareEstimate";
 import { useGeolocation } from "@/hooks/useGeolocation";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { formatDistance, formatDuration } from "@/lib/format";
 import type { LatLng } from "@/lib/haversine";
 
@@ -31,8 +33,35 @@ export function BookRide() {
   const [drop, setDrop] = useState<Place | null>(null);
   const [active, setActive] = useState<Field>("pickup");
   const [vehicle, setVehicle] = useState<VehicleType>("AUTO");
+  const router = useRouter();
   const geo = useGeolocation();
   const estimate = useFareEstimate(pickup, drop);
+
+  // A rider with a ride in progress goes straight back to it.
+  const activeRide = useQuery({
+    queryKey: ["active-ride"],
+    queryFn: () => apiFetch<{ ride: { id: string } | null }>("/api/rides/active"),
+    staleTime: 0,
+  });
+  const activeId = activeRide.data?.ride?.id;
+  useEffect(() => {
+    if (activeId) router.replace(`/rider/ride/${activeId}`);
+  }, [activeId, router]);
+
+  const request = useMutation({
+    mutationFn: () =>
+      apiFetch<{ ride: { id: string } }>("/api/rides", {
+        method: "POST",
+        body: JSON.stringify({ pickup, drop, vehicleType: vehicle }),
+      }),
+    onSuccess: (d) => router.push(`/rider/ride/${d.ride.id}`),
+    onError: (err) => {
+      const rideId = (err as ApiClientError).details as { rideId?: string } | undefined;
+      if (err instanceof ApiClientError && err.code === "ACTIVE_RIDE_EXISTS" && rideId?.rideId) {
+        router.push(`/rider/ride/${rideId.rideId}`);
+      }
+    },
+  });
 
   function setField(field: Field, place: Place) {
     if (field === "pickup") {
@@ -146,8 +175,16 @@ export function BookRide() {
                 />
               ))}
             </div>
-            <Button className="w-full" disabled title="Ride booking arrives in Phase 5">
-              Request {vehicle.toLowerCase()} · coming in Phase 5
+            {request.isError && <Alert>{request.error.message}</Alert>}
+            <Button
+              className="w-full"
+              loading={request.isPending}
+              onClick={() => request.mutate()}
+              disabled={
+                pickup.address === "Finding address…" || drop.address === "Finding address…"
+              }
+            >
+              Request {vehicle.toLowerCase()}
             </Button>
             <p className="text-center text-xs text-zinc-500">
               Fares are calculated on the server. Cash payment.

@@ -24,6 +24,7 @@ jobs:
       DIRECT_URL: postgresql://ridex:ridex@localhost:5432/ridex
       NEXTAUTH_SECRET: ci-only-secret-0123456789abcdef
       SEED_ADMIN_PASSWORD: ci-admin-password
+      RUN_DB_TESTS: "1" # run the Postgres integration tests (race-safe accept etc.)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
