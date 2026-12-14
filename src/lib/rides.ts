@@ -430,3 +430,15 @@ export async function getEarnings(driverUserId: string, range: EarningsRange) {
     ratingCount: profile.ratingCount,
   };
 }
+
+/**
+ * Bulk version of expireIfStale for admin screens, so old REQUESTED rides
+ * don't show as "searching" forever. Riders' pages already expire their own ride.
+ */
+export async function expireStaleRequests() {
+  const res = await prisma.ride.updateMany({
+    where: { status: "REQUESTED", requestedAt: { lt: offerCutoff() } },
+    data: { status: "NO_DRIVER", cancelledAt: new Date(), cancelledBy: "SYSTEM" },
+  });
+  return res.count;
+}

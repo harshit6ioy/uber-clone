@@ -508,13 +508,13 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1),
 
 | Method & path | Role | Request | Response `data` | Notes |
 |---|---|---|---|---|
-| `GET /api/admin/stats` | Admin | none | `{ users: { riders, drivers }, drivers: { pending, approved, online }, rides: { today, completedToday, cancelledToday, active }, revenueToday, ridesByStatus: Record<RideStatus, number>, last7Days: [{ date, rides, revenue }] }` | Simple `count`/`groupBy` queries. |
+| `GET /api/admin/stats` | Admin | none | `{ users: { riders, drivers }, drivers: { pending, approved, online }, rides: { today, completedToday, cancelledToday, active }, revenueToday, ridesByStatus: Record<RideStatus, number>, last7Days: [{ date, rides, revenue }] }` | Simple `count`/`groupBy` queries. Days are India time; `cancelledToday` includes NO_DRIVER; `active` includes REQUESTED. Stale REQUESTED rides are expired first. Admin UI refetches every 10 s. |
 | `GET /api/admin/drivers?status=PENDING&page=` | Admin | `Pagination & { status?: DriverStatus }` | paged `{ id, user: { name, email, phone }, vehicleType, vehicleNo, vehicleName, status, createdAt }` | |
 | `PATCH /api/admin/drivers/:id` | Admin | `{ status: "APPROVED" \| "REJECTED", reason?: string ≤200 }` (reason required for REJECTED) | `{ driverProfile }` | Rejecting also sets `isOnline=false`. Emits `driver:approval` to the driver. |
-| `GET /api/admin/users?role=&q=&page=` | Admin | `Pagination & { role?, q?: string }` | paged `{ id, name, email, phone, role, isActive, createdAt, rideCount }` | `q` matches name/email (case-insensitive). |
-| `PATCH /api/admin/users/:id` | Admin | `{ isActive: boolean }` | `{ id, isActive }` | Can't deactivate yourself. Deactivated drivers are forced offline. |
-| `GET /api/admin/rides?status=&page=` | Admin | `Pagination & { status? }` | paged `RideDTO` (no OTP) | Ride monitoring; active rides refetch every 10 s. |
-| `GET /api/admin/pricing` / `PATCH /api/admin/pricing/:vehicleType` | Admin | `{ baseFare, perKm, perMin, minFare }` (ints ≥ 0, paise) | `{ pricingRule }` | Optional, Phase 8. |
+| `GET /api/admin/users?role=&q=&page=` | Admin | `Pagination & { role?, q?: string }` | paged `{ id, name, email, phone, role, isActive, createdAt, rideCount }` | `q` matches name/email (case-insensitive) or phone. Also returns `driverStatus`, `isOnline`. |
+| `PATCH /api/admin/users/:id` | Admin | `{ isActive: boolean }` | `{ id, isActive }` | Can't deactivate yourself (403). Can't deactivate someone with a ride in progress (409 `CONFLICT`). Deactivated drivers are forced offline. Their API calls get 403 at once and login is refused. |
+| `GET /api/admin/rides?status=&page=` | Admin | `Pagination & { status?: RideStatus \| "ACTIVE" }` | paged `RideDTO` (no OTP) | Ride monitoring; active rides refetch every 10 s. |
+| `GET /api/admin/pricing` / `PATCH /api/admin/pricing/:vehicleType` | Admin | `{ baseFare, perKm, perMin, minFare }` (ints 0–1,000,000 paise, `minFare` ≥ 100) | `{ rules }` / `{ pricingRule }` | Built in Phase 8. The UI edits in rupees and previews a 5 km / 15 min trip. New prices apply to new estimates and bookings only. Surge is still not built (optional idea). |
 
 ---
 
