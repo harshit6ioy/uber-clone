@@ -2,6 +2,7 @@
 
 /* Light theme only for now; dark mode can come in the polish phase. */
 :root {
+  color-scheme: only light;
   --background: #fafafa;
   --foreground: #18181b;
 }

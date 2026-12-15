@@ -32,8 +32,19 @@ export type MapViewProps = {
   driver?: LatLng | null;
   route?: RouteGeometry | null;
   onMapClick?: (point: LatLng) => void;
+  /** When set, the pickup and drop pins can be dragged to fine-tune them. */
+  onPinDrag?: (pin: "pickup" | "drop", point: LatLng) => void;
   className?: string;
 };
+
+function dragEnd(cb: (p: LatLng) => void): L.LeafletEventHandlerFnMap {
+  return {
+    dragend: (e) => {
+      const { lat, lng } = (e.target as L.Marker).getLatLng();
+      cb({ lat, lng });
+    },
+  };
+}
 
 function ClickHandler({ onMapClick }: { onMapClick?: (p: LatLng) => void }) {
   useMapEvents({ click: (e) => onMapClick?.({ lat: e.latlng.lat, lng: e.latlng.lng }) });
@@ -71,6 +82,7 @@ export default function MapView({
   driver,
   route,
   onMapClick,
+  onPinDrag,
   className = "",
 }: MapViewProps) {
   const line = useMemo(() => (route ? geoJsonToLatLngs(route.coordinates) : null), [route]);
@@ -93,8 +105,24 @@ export default function MapView({
       {line && (
         <Polyline positions={line} pathOptions={{ color: "#0f172a", weight: 5, opacity: 0.8 }} />
       )}
-      {pickup && <Marker position={[pickup.lat, pickup.lng]} icon={PICKUP_ICON} />}
-      {drop && <Marker position={[drop.lat, drop.lng]} icon={DROP_ICON} />}
+      {pickup && (
+        <Marker
+          position={[pickup.lat, pickup.lng]}
+          icon={PICKUP_ICON}
+          draggable={Boolean(onPinDrag)}
+          eventHandlers={onPinDrag ? dragEnd((p) => onPinDrag("pickup", p)) : undefined}
+          title={onPinDrag ? "Drag to move pickup" : undefined}
+        />
+      )}
+      {drop && (
+        <Marker
+          position={[drop.lat, drop.lng]}
+          icon={DROP_ICON}
+          draggable={Boolean(onPinDrag)}
+          eventHandlers={onPinDrag ? dragEnd((p) => onPinDrag("drop", p)) : undefined}
+          title={onPinDrag ? "Drag to move drop" : undefined}
+        />
+      )}
       {driver && <Marker position={[driver.lat, driver.lng]} icon={DRIVER_ICON} />}
       <ClickHandler onMapClick={onMapClick} />
       <FitToContent points={points} />

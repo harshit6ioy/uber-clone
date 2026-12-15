@@ -76,6 +76,11 @@ export function PlaceField({ kind, value, active, onActivate, onSelect, extraAct
               (active ? "Search below or tap the map" : `Set ${meta.label.toLowerCase()}`)}
           </span>
         </span>
+        {value && !active && (
+          <span className="shrink-0 self-center text-xs font-semibold text-emerald-700">
+            Change
+          </span>
+        )}
       </button>
 
       {active && (

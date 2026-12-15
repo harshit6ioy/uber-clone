@@ -18,7 +18,8 @@ export const metadata: Metadata = {
   description: "Uber-like ride booking with live tracking, built with Next.js and OpenStreetMap.",
 };
 
-export const viewport: Viewport = { themeColor: "#059669" };
+// "only light": stops Chrome's forced dark mode from inverting the map and UI.
+export const viewport: Viewport = { themeColor: "#059669", colorScheme: "only light" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

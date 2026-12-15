@@ -12,6 +12,7 @@ import type { VehicleType } from "@/generated/prisma/enums";
 import { useFareEstimate } from "@/hooks/useFareEstimate";
 import { useGeolocation } from "@/hooks/useGeolocation";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { LOCATION_ACCURACY_WARN_M } from "@/lib/constants";
 import { formatDistance, formatDuration } from "@/lib/format";
 import type { LatLng } from "@/lib/haversine";
 
@@ -33,6 +34,8 @@ export function BookRide() {
   const [drop, setDrop] = useState<Place | null>(null);
   const [active, setActive] = useState<Field>("pickup");
   const [vehicle, setVehicle] = useState<VehicleType>("AUTO");
+  // Set when "use my location" came back imprecise (Wi-Fi/IP based), in metres.
+  const [roughPickupM, setRoughPickupM] = useState<number | null>(null);
   const router = useRouter();
   const geo = useGeolocation();
   const estimate = useFareEstimate(pickup, drop);
@@ -67,6 +70,7 @@ export function BookRide() {
   /** Fill pickup or drop. After the pickup is set, the next map tap sets the drop. */
   function setField(field: Field, place: Place) {
     if (field === "pickup") {
+      setRoughPickupM(null);
       setPickup(place);
       if (!drop) setActive("drop");
     } else {
@@ -74,16 +78,31 @@ export function BookRide() {
     }
   }
 
-  async function onMapClick(point: LatLng) {
-    const field = active;
-    // Show the pin at once, then replace the text when the address lookup returns.
+  /** Show the pin at once, then fill in the address when the lookup returns. */
+  async function placeAt(field: Field, point: LatLng) {
     setField(field, { ...point, address: "Finding address…" });
     setField(field, { ...point, address: await addressFor(point) });
   }
 
+  function onMapClick(point: LatLng) {
+    void placeAt(active, point);
+  }
+
+  function onPinDrag(pin: Field, point: LatLng) {
+    setActive(pin);
+    void placeAt(pin, point);
+  }
+
   async function useMyLocation() {
-    const point = await geo.locate();
-    if (point) setField("pickup", { ...point, address: await addressFor(point) });
+    const found = await geo.locate();
+    if (!found) return;
+    const { accuracyM, ...point } = found;
+    await placeAt("pickup", point);
+    if (accuracyM > LOCATION_ACCURACY_WARN_M) {
+      // Probably a laptop locating by Wi-Fi/IP: keep the pickup open for correction.
+      setRoughPickupM(accuracyM);
+      setActive("pickup");
+    }
   }
 
   function swap() {
@@ -99,9 +118,11 @@ export function BookRide() {
           drop={drop}
           route={estimate.data?.routeGeometry ?? null}
           onMapClick={onMapClick}
+          onPinDrag={onPinDrag}
         />
         <div className="pointer-events-none absolute top-3 left-1/2 z-[500] -translate-x-1/2 rounded-full bg-white/95 px-3 py-1.5 text-xs font-medium text-zinc-700 shadow">
           Tap the map to set {active === "pickup" ? "pickup" : "drop"}
+          {(pickup || drop) && " · drag pins to adjust"}
         </div>
       </div>
 
@@ -134,6 +155,13 @@ export function BookRide() {
             onSelect={(p) => setField("drop", p)}
           />
           {geo.error && <p className="text-xs text-red-600">{geo.error}</p>}
+          {roughPickupM != null && (
+            <p role="status" className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900">
+              Your browser could only guess your location (within about{" "}
+              {formatDistance(roughPickupM / 1000)}). Check the green pin: drag it, tap the map, or
+              search your pickup above.
+            </p>
+          )}
           {pickup && drop && (
             <button
               type="button"

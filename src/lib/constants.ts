@@ -22,3 +22,7 @@ export const OTP_WINDOW_MS = 10 * 60_000;
 
 // Earnings and history group days in India time (UTC+5:30, no daylight saving).
 export const APP_TZ_OFFSET_MIN = 330;
+
+// Laptops without GPS locate by Wi-Fi/IP, often kilometres off. Above this we ask
+// the rider to check the pickup pin.
+export const LOCATION_ACCURACY_WARN_M = 300;

@@ -3,6 +3,8 @@
 import { useCallback, useState } from "react";
 import type { LatLng } from "@/lib/haversine";
 
+export type Located = LatLng & { accuracyM: number };
+
 /** One-shot "use my current location" helper. */
 export function useGeolocation() {
   const [loading, setLoading] = useState(false);
@@ -10,7 +12,7 @@ export function useGeolocation() {
 
   const locate = useCallback(
     () =>
-      new Promise<LatLng | null>((resolve) => {
+      new Promise<Located | null>((resolve) => {
         if (!("geolocation" in navigator)) {
           setError("Your browser can't share location.");
           return resolve(null);
@@ -20,7 +22,11 @@ export function useGeolocation() {
         navigator.geolocation.getCurrentPosition(
           (pos) => {
             setLoading(false);
-            resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+            resolve({
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              accuracyM: pos.coords.accuracy, // radius in metres, ~95% confidence
+            });
           },
           (err) => {
             setLoading(false);
@@ -31,7 +37,7 @@ export function useGeolocation() {
             );
             resolve(null);
           },
-          { enableHighAccuracy: true, timeout: 10_000 },
+          { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
         );
       }),
     [],
