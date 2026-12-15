@@ -22,6 +22,8 @@ const EnvSchema = z.object({
   NOMINATIM_URL: z.string().url().default("https://nominatim.openstreetmap.org"),
   NOMINATIM_USER_AGENT: z.string().default("RideX-demo/1.0"),
   NOMINATIM_COUNTRY_CODES: z.string().optional(),
+  // Fallback for "nearest colony" when the exact spot has no named street or area.
+  OVERPASS_URL: z.string().url().default("https://overpass-api.de/api/interpreter"),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

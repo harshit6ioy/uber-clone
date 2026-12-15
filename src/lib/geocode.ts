@@ -1,4 +1,5 @@
 import { AppError } from "@/lib/api";
+import { haversineKm } from "@/lib/haversine";
 import { getEnv } from "@/lib/env";
 import { createSerialThrottle, createTtlCache } from "@/lib/ttl-cache";
 
@@ -8,11 +9,39 @@ import { createSerialThrottle, createTtlCache } from "@/lib/ttl-cache";
 
 export type GeoResult = { label: string; lat: number; lng: number };
 
-type NominatimPlace = { display_name: string; name?: string; lat: string; lon: string };
+type NominatimAddress = Partial<
+  Record<
+    | "house_number"
+    | "road"
+    | "pedestrian"
+    | "junction"
+    | "neighbourhood"
+    | "residential"
+    | "quarter"
+    | "city_block"
+    | "hamlet"
+    | "suburb"
+    | "village"
+    | "town"
+    | "city"
+    | "county",
+    string
+  >
+>;
+
+type NominatimPlace = {
+  display_name: string;
+  name?: string;
+  category?: string;
+  lat: string;
+  lon: string;
+  address?: NominatimAddress;
+};
 
 const DAY = 24 * 60 * 60 * 1000;
 const searchCache = createTtlCache<GeoResult[]>({ maxEntries: 500, ttlMs: DAY });
 const reverseCache = createTtlCache<GeoResult>({ maxEntries: 1000, ttlMs: DAY });
+const nearbyCache = createTtlCache<string | null>({ maxEntries: 1000, ttlMs: DAY });
 const throttle = createSerialThrottle(1100);
 
 /** "India Gate, Kartavya Path, Delhi, 110001, India" → first 4 parts, no postcode/country. */
@@ -70,6 +99,89 @@ export async function searchPlaces(
   return results;
 }
 
+/**
+ * Pickup label from the address parts, most specific first:
+ * spot name → street → colony/sector → city. e.g. "PAP Chowk, GT road, Jalandhar",
+ * "Outer Circle, Connaught Place, New Delhi". `vague` = nothing finer than the city.
+ */
+export function addressLabel(place: NominatimPlace): { label: string; vague: boolean } {
+  const a = place.address ?? {};
+  const street = a.road ?? a.pedestrian ?? a.junction;
+  const streetLine = street && a.house_number ? `${a.house_number}, ${street}` : street;
+  const locality =
+    a.neighbourhood ?? a.residential ?? a.quarter ?? a.city_block ?? a.hamlet ?? a.suburb;
+  const area = a.suburb && a.suburb !== locality ? a.suburb : undefined;
+  const city = a.city ?? a.town ?? a.village ?? a.county;
+  const spot = place.name && place.name !== street ? place.name : undefined;
+
+  const parts = [spot, streetLine, locality, area, city].filter(
+    (p, i, all): p is string => Boolean(p) && all.indexOf(p) === i,
+  );
+  if (parts.length === 0) return { label: shortLabel(place), vague: true };
+  return { label: parts.join(", "), vague: !spot && !street && !locality };
+}
+
+type OverpassElement = {
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  tags?: { name?: string; "name:en"?: string };
+};
+
+/**
+ * Name of the closest colony / sector / village within ~1 km, from OpenStreetMap
+ * via Overpass. Used only when Nominatim knows nothing finer than the city
+ * (common in smaller Indian cities where streets are unnamed in OSM).
+ * Best effort: any error or slowness just returns null.
+ */
+export async function nearestLocality(
+  lat: number,
+  lng: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<string | null> {
+  const key = `${lat.toFixed(3)},${lng.toFixed(3)}`; // ~110 m buckets
+  const hit = nearbyCache.get(key);
+  if (hit !== undefined) return hit; // null is cached too: "nothing nearby"
+
+  const env = getEnv();
+  const query = `[out:json][timeout:4];
+(
+  node(around:1000,${lat},${lng})[place~"^(neighbourhood|suburb|quarter|hamlet|village|locality)$"][name];
+  way(around:1000,${lat},${lng})[landuse=residential][name];
+);
+out tags center 30;`;
+  let name: string | null = null;
+  try {
+    const res = await fetchFn(env.OVERPASS_URL, {
+      method: "POST",
+      headers: {
+        "User-Agent": env.NOMINATIM_USER_AGENT,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ data: query }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.ok) {
+      const { elements = [] } = (await res.json()) as { elements?: OverpassElement[] };
+      let best = Infinity;
+      for (const el of elements) {
+        const pos = el.center ?? (el.lat != null && el.lon != null ? el : null);
+        const label = el.tags?.["name:en"] ?? el.tags?.name;
+        if (!pos || pos.lat == null || pos.lon == null || !label) continue;
+        const km = haversineKm({ lat, lng }, { lat: pos.lat, lng: pos.lon });
+        if (km < best) {
+          best = km;
+          name = label;
+        }
+      }
+    }
+  } catch {
+    // Overpass is an optional nicety: fall back to the city-level label.
+  }
+  nearbyCache.set(key, name);
+  return name;
+}
+
 export async function reverseGeocode(
   lat: number,
   lng: number,
@@ -82,15 +194,25 @@ export async function reverseGeocode(
   const cached = reverseCache.get(key);
   if (cached) return cached;
 
+  // zoom 18 = building/street level; addressdetails gives the parts we label from.
   const place = await callNominatim<NominatimPlace & { error?: string }>(
     "/reverse",
-    { lat: String(rLat), lon: String(rLng), zoom: "18" },
+    { lat: String(rLat), lon: String(rLng), zoom: "18", addressdetails: "1" },
     fetchFn,
   );
-  // Unknown spot (e.g. middle of a field): still usable, label it by coordinates.
-  const result: GeoResult = place.error
-    ? { label: `Pinned location (${rLat}, ${rLng})`, lat, lng }
-    : { label: shortLabel(place), lat, lng };
+  let label: string;
+  if (place.error) {
+    // Unknown spot (e.g. middle of a field): still usable, label it by coordinates.
+    label = `Pinned location (${rLat}, ${rLng})`;
+  } else {
+    const built = addressLabel(place);
+    label = built.label;
+    if (built.vague) {
+      const near = await nearestLocality(rLat, rLng, fetchFn);
+      if (near && !label.startsWith(near)) label = `Near ${near}, ${label}`;
+    }
+  }
+  const result: GeoResult = { label, lat, lng };
   reverseCache.set(key, result);
   return result;
 }

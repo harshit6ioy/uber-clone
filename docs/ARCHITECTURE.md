@@ -471,7 +471,7 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1),
 | Method & path | Role | Request | Response `data` | Notes |
 |---|---|---|---|---|
 | `GET /api/geocode/search?q=` | Any | `q: string 3-200` | `{ results: [{ label, lat, lng }] }` (max 5) | Proxies Nominatim; cached 24 h; 1 req/s throttle; called on submit, not per keystroke. |
-| `GET /api/geocode/reverse?lat=&lng=` | Any | `Point` (coerced) | `{ label }` | Used when the user taps the map. Cached on coordinates rounded to 4 decimals. |
+| `GET /api/geocode/reverse?lat=&lng=` | Any | `Point` (coerced) | `{ label }` | Used for map taps, pin drags and "use my location". Nominatim `zoom=18&addressdetails=1`; label built from spot name → street → colony/sector → city. If nothing finer than the city exists in OSM, adds "Near <closest named colony within 1 km>" from Overpass (best effort, 4 s timeout, cached per ~110 m). Cached on coordinates rounded to 4 decimals. |
 | `POST /api/fare/estimate` | Rider | `{ pickup: Point, drop: Point }` (must differ by > 50 m) | `{ distanceKm, durationMin, routeGeometry, options: [{ vehicleType, fare, surgeMultiplier, nearbyDrivers }] }` | One OSRM call, fares for all three types. `nearbyDrivers` = count within 5 km (helps UI show "No bikes nearby"). |
 
 ### 5.4 Rides (rider side)
