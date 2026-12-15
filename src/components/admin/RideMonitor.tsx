@@ -20,13 +20,13 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "NO_DRIVER", label: "No driver" },
 ];
 const STATUS: Record<RideView["status"], { label: string; className: string }> = {
-  REQUESTED: { label: "Searching", className: "bg-amber-100 text-amber-800" },
-  ACCEPTED: { label: "Driver on the way", className: "bg-sky-100 text-sky-800" },
-  ARRIVED: { label: "Driver arrived", className: "bg-sky-100 text-sky-800" },
-  STARTED: { label: "On trip", className: "bg-indigo-100 text-indigo-800" },
-  COMPLETED: { label: "Completed", className: "bg-emerald-100 text-emerald-800" },
-  CANCELLED: { label: "Cancelled", className: "bg-zinc-100 text-zinc-700" },
-  NO_DRIVER: { label: "No driver", className: "bg-zinc-100 text-zinc-700" },
+  REQUESTED: { label: "Searching", className: "bg-warn-soft text-warn" },
+  ACCEPTED: { label: "Driver on the way", className: "bg-info-soft text-info" },
+  ARRIVED: { label: "Driver arrived", className: "bg-info-soft text-info" },
+  STARTED: { label: "On trip", className: "bg-info-soft text-info" },
+  COMPLETED: { label: "Completed", className: "bg-success-soft text-success" },
+  CANCELLED: { label: "Cancelled", className: "bg-sunken text-muted" },
+  NO_DRIVER: { label: "No driver", className: "bg-sunken text-muted" },
 };
 const ICON = { BIKE: "🏍️", AUTO: "🛺", CAR: "🚗" } as const;
 const when = new Intl.DateTimeFormat("en-IN", {
@@ -57,7 +57,7 @@ export function RideMonitor() {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 overflow-x-auto rounded-xl bg-zinc-100 p-1" role="tablist">
+      <div className="flex gap-1 overflow-x-auto rounded-xl bg-sunken p-1" role="tablist">
         {FILTERS.map((f) => (
           <button
             key={f.value}
@@ -67,7 +67,7 @@ export function RideMonitor() {
               setFilter(f.value);
               setPage(1);
             }}
-            className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap ${filter === f.value ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-600"}`}
+            className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap ${filter === f.value ? "bg-surface text-ink shadow-sm" : "text-muted"}`}
           >
             {f.label}
           </button>
@@ -75,31 +75,31 @@ export function RideMonitor() {
       </div>
       {isError && <Alert>{error.message}</Alert>}
       {isPending ? (
-        <div className="h-48 animate-pulse rounded-xl bg-zinc-100" />
+        <div className="h-48 animate-pulse rounded-xl bg-sunken" />
       ) : (
         data && (
           <>
-            <p className="text-sm text-zinc-600">
+            <p className="text-sm text-muted">
               {data.total} ride{data.total === 1 ? "" : "s"}
               {filter === "ACTIVE" ? " in progress · refreshes every 10 s" : ""}
             </p>
             {data.items.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-600">
+              <p className="rounded-xl border border-dashed border-line-strong p-6 text-center text-sm text-muted">
                 {filter === "ACTIVE" ? "No rides in progress right now." : "No rides here yet."}
               </p>
             ) : (
-              <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white">
+              <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
                 {data.items.map((r) => (
                   <li key={r.id} className="grid gap-2 p-3 text-sm md:grid-cols-[1fr_auto]">
                     <div className="min-w-0">
-                      <p className="text-xs text-zinc-500">
+                      <p className="text-xs text-muted">
                         {when.format(new Date(r.requestedAt))} · {ICON[r.vehicleType]}{" "}
                         {formatDistance(r.distanceKm)} ·{" "}
                         <span className="font-mono">{r.id.slice(-6)}</span>
                       </p>
-                      <p className="truncate text-zinc-900">{r.pickup.address}</p>
-                      <p className="truncate text-zinc-600">→ {r.drop.address}</p>
-                      <p className="mt-1 text-xs text-zinc-600">
+                      <p className="truncate text-ink">{r.pickup.address}</p>
+                      <p className="truncate text-muted">→ {r.drop.address}</p>
+                      <p className="mt-1 text-xs text-muted">
                         Rider: {r.rider.name}
                         {r.rider.phone ? ` (${r.rider.phone})` : ""} · Driver:{" "}
                         {r.driver
@@ -108,9 +108,9 @@ export function RideMonitor() {
                             ? "searching…"
                             : "none"}
                       </p>
-                      {cancelText(r) && <p className="text-xs text-zinc-500">{cancelText(r)}</p>}
+                      {cancelText(r) && <p className="text-xs text-muted">{cancelText(r)}</p>}
                       {r.rating && (
-                        <p className="text-xs text-amber-600">
+                        <p className="text-xs text-warn">
                           {"★".repeat(r.rating.score)}
                           {r.rating.comment ? ` “${r.rating.comment}”` : ""}
                         </p>
@@ -122,7 +122,7 @@ export function RideMonitor() {
                       >
                         {STATUS[r.status].label}
                       </span>
-                      <span className="font-bold text-zinc-900">{formatINR(r.fare)}</span>
+                      <span className="font-bold text-ink">{formatINR(r.fare)}</span>
                     </div>
                   </li>
                 ))}
@@ -133,7 +133,7 @@ export function RideMonitor() {
                 <Button variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>
                   Previous
                 </Button>
-                <span className="text-sm text-zinc-600">
+                <span className="text-sm text-muted">
                   Page {page} of {pages}
                 </span>
                 <Button

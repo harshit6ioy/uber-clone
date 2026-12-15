@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/Button";
 export function GoogleButton({ callbackUrl = "/" }: { callbackUrl?: string }) {
   return (
     <>
-      <div className="my-5 flex items-center gap-3 text-xs text-zinc-400">
-        <span className="h-px flex-1 bg-zinc-200" /> or <span className="h-px flex-1 bg-zinc-200" />
+      <div className="my-5 flex items-center gap-3 text-xs text-faint">
+        <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
       </div>
       <Button
         type="button"

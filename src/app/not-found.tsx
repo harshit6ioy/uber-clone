@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
 
 export default function NotFound() {
   return (
@@ -6,12 +7,9 @@ export default function NotFound() {
       <p className="text-5xl" aria-hidden>
         🗺️
       </p>
-      <h1 className="text-2xl font-bold text-zinc-900">Page not found</h1>
-      <p className="text-zinc-600">This address isn&apos;t on our map.</p>
-      <Link
-        href="/"
-        className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
-      >
+      <h1 className="text-2xl font-bold text-ink">Page not found</h1>
+      <p className="text-muted">This address isn&apos;t on our map.</p>
+      <Link href="/" className={buttonClass("primary")}>
         Go home
       </Link>
     </main>

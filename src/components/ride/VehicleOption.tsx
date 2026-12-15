@@ -22,21 +22,21 @@ export function VehicleOption({
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${selected ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-zinc-200 hover:bg-zinc-50"}`}
+      className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${selected ? "border-ink bg-brand-soft ring-1 ring-ink" : "border-line hover:bg-sunken"}`}
     >
       <span className="text-2xl" aria-hidden>
         {v.icon}
       </span>
       <span className="flex-1">
-        <span className="block text-sm font-semibold text-zinc-900">{v.name}</span>
-        <span className="block text-xs text-zinc-500">
+        <span className="block text-sm font-semibold text-ink">{v.name}</span>
+        <span className="block text-xs text-muted">
           {v.seats} ·{" "}
           {option.nearbyDrivers > 0
             ? `${option.nearbyDrivers} nearby`
             : "no drivers nearby right now"}
         </span>
       </span>
-      <span className="text-base font-bold text-zinc-900">{formatINR(option.fare)}</span>
+      <span className="text-base font-bold text-ink">{formatINR(option.fare)}</span>
     </button>
   );
 }

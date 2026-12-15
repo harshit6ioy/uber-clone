@@ -25,19 +25,19 @@ export function OfferCard({
   const left = useSecondsLeft(offer.expiresAt, onExpire);
   return (
     <article
-      className="space-y-3 rounded-2xl border-2 border-emerald-600 bg-white p-4 shadow-lg"
+      className="space-y-3 rounded-2xl border-2 border-ink bg-surface p-4 shadow-lg"
       aria-label="Ride request"
     >
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold tracking-wide text-emerald-700 uppercase">
+        <p className="text-xs font-semibold tracking-wide text-brand-ink uppercase">
           New ride request
         </p>
-        <span className="rounded-full bg-zinc-900 px-2 py-0.5 text-xs font-semibold text-white tabular-nums">
+        <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-canvas tabular-nums">
           {left}s
         </span>
       </div>
-      <p className="text-3xl font-bold text-zinc-900">{formatINR(offer.fare)}</p>
-      <p className="text-sm text-zinc-600">
+      <p className="text-3xl font-bold text-ink">{formatINR(offer.fare)}</p>
+      <p className="text-sm text-muted">
         {offer.pickupDistanceKm != null
           ? `${formatDistance(offer.pickupDistanceKm)} to pickup · `
           : ""}
@@ -45,11 +45,11 @@ export function OfferCard({
       </p>
       <div className="space-y-1.5 text-sm">
         <p className="flex gap-2">
-          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-600" />
+          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-pickup" />
           {offer.pickup.address}
         </p>
         <p className="flex gap-2">
-          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-red-600" />
+          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-drop" />
           {offer.drop.address}
         </p>
       </div>

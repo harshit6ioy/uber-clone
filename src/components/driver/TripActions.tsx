@@ -43,13 +43,13 @@ export function TripActions({ ride }: { ride: RideView }) {
   if (ride.status === "ARRIVED") {
     return (
       <form
-        className="space-y-2 rounded-xl border border-zinc-200 p-3"
+        className="space-y-2 rounded-xl border border-line p-3"
         onSubmit={(e) => {
           e.preventDefault();
           step.mutate("start");
         }}
       >
-        <label htmlFor="otp" className="block text-sm font-semibold text-zinc-900">
+        <label htmlFor="otp" className="block text-sm font-semibold text-ink">
           Ask the rider for their 4-digit OTP
         </label>
         <input
@@ -59,7 +59,7 @@ export function TripActions({ ride }: { ride: RideView }) {
           maxLength={4}
           value={otp}
           onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 4))}
-          className="w-full rounded-xl border border-zinc-300 px-3 py-3 text-center font-mono text-3xl tracking-[0.5em] focus:border-emerald-600 focus:outline-none"
+          className="w-full rounded-xl border border-line-strong px-3 py-3 text-center font-mono text-3xl tracking-[0.5em] focus:border-ink focus:outline-none"
           placeholder="••••"
           aria-describedby={step.isError ? "otp-error" : undefined}
         />

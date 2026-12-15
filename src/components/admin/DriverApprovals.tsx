@@ -43,15 +43,15 @@ function DriverRow({ d }: { d: AdminDriver }) {
     <li className="space-y-3 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-semibold text-zinc-900">{d.user.name}</p>
-          <p className="truncate text-sm text-zinc-600">
+          <p className="font-semibold text-ink">{d.user.name}</p>
+          <p className="truncate text-sm text-muted">
             {d.user.email}
             {d.user.phone ? ` · ${d.user.phone}` : ""}
           </p>
-          <p className="mt-1 text-sm text-zinc-800">
+          <p className="mt-1 text-sm text-ink">
             {ICON[d.vehicleType]} {d.vehicleName} · <span className="font-mono">{d.vehicleNo}</span>
           </p>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-muted">
             Applied {new Date(d.createdAt).toLocaleDateString("en-IN")}
             {d.status === "APPROVED" && (d.isOnline ? " · 🟢 online" : " · offline")}
             {d.status === "REJECTED" && d.rejectionReason ? ` · Reason: ${d.rejectionReason}` : ""}
@@ -87,7 +87,7 @@ function DriverRow({ d }: { d: AdminDriver }) {
             onChange={(e) => setReason(e.target.value)}
             placeholder="Reason, e.g. vehicle number doesn't match RC"
             aria-label="Rejection reason"
-            className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+            className="min-w-0 flex-1 rounded-lg border border-line-strong px-3 py-2 text-sm"
           />
           <Button type="submit" variant="danger" loading={decide.isPending}>
             Confirm
@@ -114,8 +114,8 @@ export function DriverApprovals() {
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-zinc-900">Drivers</h1>
-        <div className="flex gap-1 rounded-xl bg-zinc-100 p-1">
+        <h1 className="text-2xl font-bold text-ink">Drivers</h1>
+        <div className="flex gap-1 rounded-xl bg-sunken p-1">
           {TABS.map((t) => (
             <button
               key={t.value}
@@ -123,7 +123,7 @@ export function DriverApprovals() {
                 setTab(t.value);
                 setPage(1);
               }}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tab === t.value ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-600"}`}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tab === t.value ? "bg-surface text-ink shadow-sm" : "text-muted"}`}
             >
               {t.label}
             </button>
@@ -132,15 +132,15 @@ export function DriverApprovals() {
       </div>
 
       {query.isPending ? (
-        <div className="h-40 animate-pulse rounded-2xl bg-zinc-100" />
+        <div className="h-40 animate-pulse rounded-2xl bg-sunken" />
       ) : query.isError ? (
         <Alert>{query.error.message}</Alert>
       ) : query.data.items.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500">
+        <p className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-muted">
           No {tab.toLowerCase()} drivers.
         </p>
       ) : (
-        <ul className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200 bg-white">
+        <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
           {query.data.items.map((d) => (
             <DriverRow key={d.id} d={d} />
           ))}
@@ -152,7 +152,7 @@ export function DriverApprovals() {
           <Button variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
             Previous
           </Button>
-          <span className="text-zinc-600">
+          <span className="text-muted">
             Page {page} of {pages}
           </span>
           <Button

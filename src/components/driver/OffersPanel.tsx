@@ -72,7 +72,7 @@ export function OffersPanel() {
           />
         ))
       ) : (
-        <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-sm text-zinc-600">
+        <div className="rounded-xl border border-dashed border-line-strong p-4 text-sm text-muted">
           No requests right now. New rides near you will appear here.
         </div>
       )}

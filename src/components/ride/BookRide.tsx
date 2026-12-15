@@ -120,14 +120,14 @@ export function BookRide() {
           onMapClick={onMapClick}
           onPinDrag={onPinDrag}
         />
-        <div className="pointer-events-none absolute top-3 left-1/2 z-[500] -translate-x-1/2 rounded-full bg-white/95 px-3 py-1.5 text-xs font-medium text-zinc-700 shadow">
+        <div className="pointer-events-none absolute top-3 left-1/2 z-[500] -translate-x-1/2 rounded-full bg-surface/95 px-3 py-1.5 text-xs font-medium text-ink-soft shadow">
           Tap the map to set {active === "pickup" ? "pickup" : "drop"}
           {(pickup || drop) && " · drag pins to adjust"}
         </div>
       </div>
 
-      <aside className="flex-1 space-y-4 overflow-y-auto bg-white p-4 md:order-1 md:w-[400px] md:flex-none md:border-r md:border-zinc-200">
-        <h1 className="text-xl font-bold text-zinc-900">Where to?</h1>
+      <aside className="flex-1 space-y-4 overflow-y-auto bg-surface p-4 md:order-1 md:w-[400px] md:flex-none md:border-r md:border-line">
+        <h1 className="text-xl font-bold text-ink">Where to?</h1>
 
         <div className="space-y-2">
           <PlaceField
@@ -141,7 +141,7 @@ export function BookRide() {
                 type="button"
                 onClick={useMyLocation}
                 disabled={geo.loading}
-                className="text-xs font-semibold text-emerald-700 hover:underline disabled:opacity-50"
+                className="text-xs font-semibold text-brand-ink hover:underline disabled:opacity-50"
               >
                 {geo.loading ? "Locating…" : "◎ Use my current location"}
               </button>
@@ -154,9 +154,9 @@ export function BookRide() {
             onActivate={() => setActive("drop")}
             onSelect={(p) => setField("drop", p)}
           />
-          {geo.error && <p className="text-xs text-red-600">{geo.error}</p>}
+          {geo.error && <p className="text-xs text-danger">{geo.error}</p>}
           {roughPickupM != null && (
-            <p role="status" className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900">
+            <p role="status" className="rounded-lg bg-warn-soft p-2.5 text-xs text-warn">
               Your browser could only guess your location (within about{" "}
               {formatDistance(roughPickupM / 1000)}). Check the green pin: drag it, tap the map, or
               search your pickup above.
@@ -166,7 +166,7 @@ export function BookRide() {
             <button
               type="button"
               onClick={swap}
-              className="text-xs font-semibold text-zinc-600 hover:underline"
+              className="text-xs font-semibold text-muted hover:underline"
             >
               ⇅ Swap pickup and drop
             </button>
@@ -174,13 +174,13 @@ export function BookRide() {
         </div>
 
         {!pickup || !drop ? (
-          <p className="rounded-xl bg-zinc-50 p-4 text-sm text-zinc-600">
+          <p className="rounded-xl bg-sunken p-4 text-sm text-muted">
             Set a pickup and a drop to see prices for Bike, Auto and Car.
           </p>
         ) : estimate.isPending ? (
           <div className="space-y-2" aria-label="Loading fares">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-16 animate-pulse rounded-xl bg-zinc-100" />
+              <div key={i} className="h-16 animate-pulse rounded-xl bg-sunken" />
             ))}
           </div>
         ) : estimate.isError ? (
@@ -192,7 +192,7 @@ export function BookRide() {
           </Alert>
         ) : (
           <section className="space-y-3">
-            <p className="text-sm text-zinc-600">
+            <p className="text-sm text-muted">
               {formatDistance(estimate.data.distanceKm)} · about{" "}
               {formatDuration(estimate.data.durationMin)}
             </p>
@@ -217,7 +217,7 @@ export function BookRide() {
             >
               Request {vehicle.toLowerCase()}
             </Button>
-            <p className="text-center text-xs text-zinc-500">
+            <p className="text-center text-xs text-muted">
               Fares are calculated on the server. Cash payment.
             </p>
           </section>

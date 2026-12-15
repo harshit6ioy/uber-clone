@@ -53,7 +53,7 @@ export function OnboardingForm({ previous }: { previous?: DriverProfileDTO | nul
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
       {error && <Alert>{error}</Alert>}
       <fieldset>
-        <legend className="mb-1.5 text-sm font-medium text-zinc-700">Vehicle type</legend>
+        <legend className="mb-1.5 text-sm font-medium text-ink-soft">Vehicle type</legend>
         <div className="grid grid-cols-3 gap-2">
           {TYPES.map((t) => (
             <button
@@ -61,12 +61,12 @@ export function OnboardingForm({ previous }: { previous?: DriverProfileDTO | nul
               type="button"
               aria-pressed={vehicleType === t.value}
               onClick={() => setVehicleType(t.value)}
-              className={`rounded-xl border p-3 text-center transition ${vehicleType === t.value ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-zinc-300 hover:bg-zinc-50"}`}
+              className={`rounded-xl border p-3 text-center transition ${vehicleType === t.value ? "border-ink bg-brand-soft ring-1 ring-ink" : "border-line-strong hover:bg-sunken"}`}
             >
               <span className="block text-2xl" aria-hidden>
                 {t.icon}
               </span>
-              <span className="text-sm font-semibold text-zinc-900">{t.label}</span>
+              <span className="text-sm font-semibold text-ink">{t.label}</span>
             </button>
           ))}
         </div>
@@ -89,9 +89,7 @@ export function OnboardingForm({ previous }: { previous?: DriverProfileDTO | nul
       <Button type="submit" loading={loading} className="w-full">
         {previous ? "Resubmit for approval" : "Submit for approval"}
       </Button>
-      <p className="text-xs text-zinc-500">
-        An admin checks your details before you can go online.
-      </p>
+      <p className="text-xs text-muted">An admin checks your details before you can go online.</p>
     </form>
   );
 }

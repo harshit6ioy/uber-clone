@@ -49,19 +49,19 @@ function UserRow({ u, me }: { u: AdminUser; me: boolean }) {
     <li className="space-y-2 p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-semibold text-zinc-900">
+          <p className="font-semibold text-ink">
             {u.name}
             {!u.isActive && (
-              <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
+              <span className="ml-2 rounded-full bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger">
                 Deactivated
               </span>
             )}
           </p>
-          <p className="truncate text-sm text-zinc-600">
+          <p className="truncate text-sm text-muted">
             {u.email}
             {u.phone ? ` · ${u.phone}` : ""}
           </p>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-muted">
             {u.role.charAt(0) + u.role.slice(1).toLowerCase()}
             {u.driverStatus && ` · ${u.driverStatus.toLowerCase()}`}
             {u.isOnline && " · 🟢 online"} · {u.rideCount} ride{u.rideCount === 1 ? "" : "s"} ·
@@ -87,7 +87,7 @@ function UserRow({ u, me }: { u: AdminUser; me: boolean }) {
               {u.isActive ? "Deactivate" : "Reactivate"}
             </Button>
           ))}
-        {me && <span className="text-xs text-zinc-500">This is you</span>}
+        {me && <span className="text-xs text-muted">This is you</span>}
       </div>
       {toggle.isError && <Alert>{toggle.error.message}</Alert>}
     </li>
@@ -127,13 +127,13 @@ export function UserManager() {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Search name, email or phone"
-          className="flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+          className="flex-1 rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-brand"
         />
         <Button type="submit" loading={isFetching && !isPending}>
           Search
         </Button>
       </form>
-      <div className="flex gap-1 overflow-x-auto rounded-xl bg-zinc-100 p-1" role="tablist">
+      <div className="flex gap-1 overflow-x-auto rounded-xl bg-sunken p-1" role="tablist">
         {ROLES.map((r) => (
           <button
             key={r.value}
@@ -143,7 +143,7 @@ export function UserManager() {
               setRole(r.value);
               setPage(1);
             }}
-            className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap ${role === r.value ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-600"}`}
+            className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap ${role === r.value ? "bg-surface text-ink shadow-sm" : "text-muted"}`}
           >
             {r.label}
           </button>
@@ -152,22 +152,22 @@ export function UserManager() {
 
       {isError && <Alert>{error.message}</Alert>}
       {isPending ? (
-        <div className="h-48 animate-pulse rounded-xl bg-zinc-100" />
+        <div className="h-48 animate-pulse rounded-xl bg-sunken" />
       ) : (
         data && (
           <>
-            <p className="text-sm text-zinc-600">
+            <p className="text-sm text-muted">
               {isPlaceholderData
                 ? "Searching…"
                 : `${data.total} user${data.total === 1 ? "" : "s"}${q ? ` matching “${q}”` : ""}`}
             </p>
             {data.items.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-600">
+              <p className="rounded-xl border border-dashed border-line-strong p-6 text-center text-sm text-muted">
                 No users found.
               </p>
             ) : (
               <ul
-                className={`divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white ${isPlaceholderData ? "opacity-60" : ""}`}
+                className={`divide-y divide-line rounded-xl border border-line bg-surface ${isPlaceholderData ? "opacity-60" : ""}`}
               >
                 {data.items.map((u) => (
                   <UserRow key={u.id} u={u} me={u.id === myId} />
@@ -179,7 +179,7 @@ export function UserManager() {
                 <Button variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>
                   Previous
                 </Button>
-                <span className="text-sm text-zinc-600">
+                <span className="text-sm text-muted">
                   Page {page} of {pages}
                 </span>
                 <Button

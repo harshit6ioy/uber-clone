@@ -7,8 +7,8 @@ export function Alert({
 }) {
   const cls =
     tone === "error"
-      ? "border-red-200 bg-red-50 text-red-700"
-      : "border-emerald-200 bg-emerald-50 text-emerald-800";
+      ? "border-danger/30 bg-danger-soft text-danger"
+      : "border-line bg-brand-soft text-ink";
   return (
     <div role="alert" className={`rounded-xl border px-3.5 py-2.5 text-sm ${cls}`}>
       {children}

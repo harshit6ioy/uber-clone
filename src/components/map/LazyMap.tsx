@@ -11,7 +11,7 @@ const MapView = dynamic(() => import("./MapView"), {
 });
 
 function MapPlaceholder() {
-  return <div className="h-full w-full animate-pulse bg-zinc-200" />;
+  return <div className="h-full w-full animate-pulse bg-line" />;
 }
 
 /**

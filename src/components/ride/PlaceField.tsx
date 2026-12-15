@@ -18,10 +18,10 @@ type Props = {
 const META = {
   pickup: {
     label: "Pickup",
-    dot: "bg-emerald-600",
+    dot: "bg-pickup",
     placeholder: "Search pickup, e.g. Connaught Place",
   },
-  drop: { label: "Drop", dot: "bg-red-600", placeholder: "Search destination, e.g. India Gate" },
+  drop: { label: "Drop", dot: "bg-drop", placeholder: "Search destination, e.g. India Gate" },
 };
 
 /**
@@ -61,7 +61,7 @@ export function PlaceField({ kind, value, active, onActivate, onSelect, extraAct
 
   return (
     <div
-      className={`rounded-xl border p-3 transition ${active ? "border-zinc-900 ring-1 ring-zinc-900" : "border-zinc-200"}`}
+      className={`rounded-xl border p-3 transition ${active ? "border-ink ring-1 ring-ink" : "border-line"}`}
     >
       <button
         type="button"
@@ -70,16 +70,14 @@ export function PlaceField({ kind, value, active, onActivate, onSelect, extraAct
       >
         <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${meta.dot}`} />
         <span className="min-w-0 flex-1">
-          <span className="block text-xs font-medium text-zinc-500">{meta.label}</span>
-          <span className={`block truncate text-sm ${value ? "text-zinc-900" : "text-zinc-400"}`}>
+          <span className="block text-xs font-medium text-muted">{meta.label}</span>
+          <span className={`block truncate text-sm ${value ? "text-ink" : "text-faint"}`}>
             {value?.address ??
               (active ? "Search below or tap the map" : `Set ${meta.label.toLowerCase()}`)}
           </span>
         </span>
         {value && !active && (
-          <span className="shrink-0 self-center text-xs font-semibold text-emerald-700">
-            Change
-          </span>
+          <span className="shrink-0 self-center text-xs font-semibold text-brand-ink">Change</span>
         )}
       </button>
 
@@ -91,26 +89,26 @@ export function PlaceField({ kind, value, active, onActivate, onSelect, extraAct
               onChange={(e) => setQuery(e.target.value)}
               placeholder={meta.placeholder}
               aria-label={`${meta.label} search`}
-              className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+              className="min-w-0 flex-1 rounded-lg border border-line-strong px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand"
             />
             <button
               type="submit"
               disabled={loading}
-              className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="rounded-lg bg-ink px-3 py-2 text-sm font-semibold text-canvas disabled:opacity-50"
             >
               {loading ? "…" : "Search"}
             </button>
           </form>
           {extraAction}
-          {error && <p className="text-xs text-red-600">{error}</p>}
+          {error && <p className="text-xs text-danger">{error}</p>}
           {results && results.length > 0 && (
-            <ul className="divide-y divide-zinc-100 overflow-hidden rounded-lg border border-zinc-200">
+            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
               {results.map((r) => (
                 <li key={`${r.lat},${r.lng}`}>
                   <button
                     type="button"
                     onClick={() => choose(r)}
-                    className="block w-full px-3 py-2 text-left text-sm text-zinc-800 hover:bg-zinc-50"
+                    className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-sunken"
                   >
                     {r.label}
                   </button>

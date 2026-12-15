@@ -9,22 +9,29 @@ import { DEFAULT_CENTER, geoJsonToLatLngs, TILE_ATTRIBUTION, TILE_URL } from "@/
 import type { RouteGeometry } from "@/lib/osrm";
 
 // Custom HTML markers avoid Leaflet's default-icon image paths, which break with bundlers.
-function pin(color: string, letter: string) {
+// Colours come from the theme's CSS variables, so pins match the rest of the UI.
+// Pickup is round and drop is square, so they differ by shape as well as colour.
+function pin(colorVar: string, letter: string, shape: "rounded-full" | "rounded-md") {
   return L.divIcon({
     className: "",
-    html: `<div style="background:${color}" class="flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white text-xs font-bold text-white shadow-lg">${letter}</div>`,
+    html: `<div style="background:var(${colorVar})" class="flex h-8 w-8 -translate-y-1/2 items-center justify-center ${shape} border-[3px] border-white text-xs font-bold text-white shadow-lg">${letter}</div>`,
     iconSize: [32, 32],
     iconAnchor: [16, 16],
   });
 }
-const PICKUP_ICON = pin("#059669", "P");
-const DROP_ICON = pin("#dc2626", "D");
+const PICKUP_ICON = pin("--pickup", "P", "rounded-full");
+const DROP_ICON = pin("--drop", "D", "rounded-md");
 const DRIVER_ICON = L.divIcon({
   className: "",
-  html: `<div class="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-zinc-900 text-lg shadow-lg">🚘</div>`,
-  iconSize: [36, 36],
-  iconAnchor: [18, 18],
+  html: `<div class="flex h-10 w-10 items-center justify-center rounded-full border-[3px] border-[#16140f] bg-brand text-lg shadow-lg">🚘</div>`,
+  iconSize: [40, 40],
+  iconAnchor: [20, 20],
 });
+
+// Route = dark casing under a yellow line, like a highlighted road. Readable on
+// both the light map and the inverted dark map.
+const ROUTE_CASING = { color: "#16140f", weight: 9, opacity: 0.55 };
+const ROUTE_LINE = { color: "#ffc21a", weight: 5, opacity: 1 };
 
 export type MapViewProps = {
   pickup?: LatLng | null;
@@ -102,9 +109,8 @@ export default function MapView({
       zoomControl={false}
     >
       <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} maxZoom={19} />
-      {line && (
-        <Polyline positions={line} pathOptions={{ color: "#0f172a", weight: 5, opacity: 0.8 }} />
-      )}
+      {line && <Polyline positions={line} pathOptions={ROUTE_CASING} />}
+      {line && <Polyline positions={line} pathOptions={ROUTE_LINE} />}
       {pickup && (
         <Marker
           position={[pickup.lat, pickup.lng]}
