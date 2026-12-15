@@ -63,7 +63,7 @@ The site's address is built from the server's IP, so fix it before setup.
 
 3. When asked, paste your **DATABASE_URL** and press Enter, then your **DIRECT_URL** and press Enter.
 4. Wait 5 to 10 minutes. The script:
-   - adds swap memory
+   - adds 4 GB of swap memory so small servers can build
    - installs Node.js 22, PM2 and Caddy
    - downloads the app and writes its private `.env` with fresh random secrets
    - creates the tables and demo accounts in Neon
@@ -120,7 +120,7 @@ No phone handy? Open the driver in a second browser and fake its location (Chrom
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Script stops at `prisma migrate deploy`                         | `DIRECT_URL` must be the **non-pooled** Neon string. Fix it in `~/ridex/.env` and run `bash setup.sh` again.                    |
 | "did not answer yet" at the end                                 | Open port **443** (Step 4), then `sudo systemctl restart caddy`. Check `sudo journalctl -u caddy -n 30` for certificate errors. |
-| Build killed or very slow                                       | Use the 2 GB plan, or run `bash setup.sh` again (it continues where it stopped).                                                |
+| Build stops with "JavaScript heap out of memory" | Fixed in the script: it now adds 4 GB of swap, gives Node a bigger memory limit and skips the type check on the server (CI already does it). Download the script again with the same `curl -fsSLO ...` line, then `bash setup.sh`. Your settings in `.env` are kept. |
 | Login does nothing                                              | `NEXTAUTH_URL` in `.env` must be exactly the https address you open. Run `update.sh` after changing it.                         |
 | Rider shows "Updating every few seconds", never "Live tracking" | Run `pm2 status`. `ridex-socket` must be **online**. Try `pm2 logs ridex-socket`.                                               |
 | Driver never gets offers                                        | The driver must be online, approved, sharing location, within 5 km of the pickup, and on the vehicle type the rider picked.     |

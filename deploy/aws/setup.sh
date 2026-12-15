@@ -19,13 +19,18 @@ ask() { # ask "Question" VAR → reads from the keyboard even when piped
 }
 
 step "1/8 Swap space (lets small servers build Next.js without running out of memory)"
-if ! sudo swapon --show | grep -q /swapfile; then
-  sudo fallocate -l 2G /swapfile
+# Aim for at least ~4 GB of swap. If a smaller /swapfile exists, replace it.
+SWAP_MB="$(awk '/^SwapTotal/ {print int($2 / 1024)}' /proc/meminfo)"
+if [ "$SWAP_MB" -lt 3500 ]; then
+  if sudo swapon --show=NAME --noheadings | grep -qx /swapfile; then sudo swapoff /swapfile; fi
+  sudo rm -f /swapfile
+  sudo fallocate -l 4G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none
   sudo chmod 600 /swapfile
   sudo mkswap /swapfile >/dev/null
   sudo swapon /swapfile
   grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
 fi
+free -h | sed -n '1,3p'
 
 step "2/8 System packages"
 sudo apt-get update -y
@@ -99,7 +104,8 @@ step "7/8 Install, set up the database, build (5-10 minutes on a small server)"
 npm ci
 npx prisma migrate deploy
 npx prisma db seed
-npm run build
+# Bigger Node heap (swap backs it) and no type check on the server (CI does it).
+NODE_OPTIONS="--max-old-space-size=3072" RIDEX_SKIP_TYPECHECK=1 npm run build
 pm2 startOrReload deploy/aws/ecosystem.config.cjs --update-env
 pm2 save
 sudo env PATH="$PATH" pm2 startup systemd -u "$(whoami)" --hp "$HOME" >/dev/null
@@ -126,8 +132,7 @@ else
   echo "Check that port 443 (HTTPS) is open in the Lightsail Networking tab, then run:"
   echo "  sudo systemctl restart caddy && sudo journalctl -u caddy -n 30"
 fi
-if [ -n "$ADMIN_PASSWORD" ]; then
-  echo "Admin login: admin@ridex.dev / $ADMIN_PASSWORD   (write this down)"
-fi
+[ -n "$ADMIN_PASSWORD" ] || ADMIN_PASSWORD="$(sed -n 's/^SEED_ADMIN_PASSWORD="\(.*\)"$/\1/p' "$ENV_FILE")"
+echo "Admin login: admin@ridex.dev / $ADMIN_PASSWORD   (write this down)"
 echo "Demo logins: rider@ridex.dev, driver.bike@ridex.dev ... / Password@123"
 echo "Health check: curl https://$DOMAIN/api/health"
