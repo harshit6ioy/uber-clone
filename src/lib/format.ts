@@ -23,3 +23,17 @@ export function formatDuration(minutes: number): string {
   const m = minutes % 60;
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
+
+const pickupTime = new Intl.DateTimeFormat("en-IN", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Asia/Kolkata", // the app's time zone (see APP_TZ_OFFSET_MIN)
+});
+
+/** Pickup time of a scheduled ride: "Tue, 16 Dec, 6:30 pm" (India time). */
+export function formatPickupTime(date: Date | string): string {
+  return pickupTime.format(new Date(date));
+}

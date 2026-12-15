@@ -17,8 +17,14 @@ describe("ride state machine", () => {
   });
 
   it("lists predecessors for WHERE clauses", () => {
-    expect(allowedFrom("CANCELLED").sort()).toEqual(["ACCEPTED", "ARRIVED", "REQUESTED"]);
+    expect(allowedFrom("CANCELLED").sort()).toEqual([
+      "ACCEPTED",
+      "ARRIVED",
+      "REQUESTED",
+      "SCHEDULED",
+    ]);
     expect(allowedFrom("ACCEPTED")).toEqual(["REQUESTED"]);
+    expect(allowedFrom("REQUESTED")).toEqual(["SCHEDULED"]);
   });
 
   it("knows terminal states", () => {
@@ -32,5 +38,12 @@ describe("ride state machine", () => {
       expect(canTransition(s, "CANCELLED")).toBe(true);
     }
     expect(CANCELLABLE_BY.DRIVER).not.toContain("REQUESTED");
+    expect(CANCELLABLE_BY.DRIVER).not.toContain("SCHEDULED");
+  });
+
+  it("a scheduled ride must be dispatched before a driver can accept it", () => {
+    expect(canTransition("SCHEDULED", "REQUESTED")).toBe(true);
+    expect(canTransition("SCHEDULED", "ACCEPTED")).toBe(false);
+    expect(canTransition("SCHEDULED", "CANCELLED")).toBe(true);
   });
 });

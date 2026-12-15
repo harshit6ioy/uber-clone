@@ -150,6 +150,10 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> REQUESTED
+    [*] --> SCHEDULED: rider books for later
+    SCHEDULED --> REQUESTED: pickup time is 10 min away (lazy dispatch)
+    SCHEDULED --> CANCELLED: rider cancels
+    SCHEDULED --> NO_DRIVER: due but nobody nearby, or 15 min past pickup time
     REQUESTED --> ACCEPTED: driver accepts (first wins)
     REQUESTED --> CANCELLED: rider cancels
     REQUESTED --> NO_DRIVER: 60 s timeout, all offered drivers reject, or no drivers found
@@ -167,6 +171,9 @@ stateDiagram-v2
 
 | From | To | Who | Extra checks | Timestamp set |
 |---|---|---|---|---|
+| SCHEDULED | REQUESTED | System | `scheduledFor ≤ now + 10 min`, drivers nearby. Sets `requestedAt = now` and `offeredDriverIds` | `requestedAt` |
+| SCHEDULED | CANCELLED | Rider (owner) | | `cancelledAt`, `cancelledBy=RIDER` |
+| SCHEDULED | NO_DRIVER | System | due and nobody nearby, or more than 15 min past `scheduledFor` | `cancelledAt`, `cancelledBy=SYSTEM` |
 | REQUESTED | ACCEPTED | Driver | driver APPROVED, online, no other active ride, in `offeredDriverIds`, ride younger than 60 s | `acceptedAt` |
 | REQUESTED | CANCELLED | Rider (owner) | | `cancelledAt`, `cancelledBy=RIDER` |
 | REQUESTED | NO_DRIVER | System | age > 60 s, or offer list empty | `cancelledAt`, `cancelledBy=SYSTEM` |
@@ -178,6 +185,7 @@ stateDiagram-v2
 
 - **Active statuses:** `ACCEPTED`, `ARRIVED`, `STARTED` (driver is busy). For riders, `REQUESTED` also counts as active.
 - **Terminal statuses:** `COMPLETED`, `CANCELLED`, `NO_DRIVER`.
+- `SCHEDULED` is **not** active: a rider may hold up to 3 scheduled rides and still ride now. If they are on another ride when a scheduled one is dispatched, the unique index refuses it and the scheduled ride is `CANCELLED` by `SYSTEM` with a reason.
 - A rider cannot cancel a `STARTED` ride (out of scope; would need partial fares).
 
 ### 3.2 Implementation pattern (atomic, race-safe)
@@ -187,6 +195,7 @@ Every transition uses one conditional `updateMany`, the same trick the README us
 ```ts
 // src/lib/ride-state.ts
 export const ALLOWED: Record<RideStatus, RideStatus[]> = {
+  SCHEDULED: ["REQUESTED", "CANCELLED", "NO_DRIVER"],
   REQUESTED: ["ACCEPTED", "CANCELLED", "NO_DRIVER"],
   ACCEPTED:  ["ARRIVED", "CANCELLED"],
   ARRIVED:   ["STARTED", "CANCELLED"],
@@ -230,6 +239,10 @@ export async function expireIfStale(rideId: string) {
 ```
 Called by `GET /api/rides/:id` and `GET /api/rides/active`. Accept also refuses rides older than 60 s. The rider UI shows a 60 s countdown and refetches when it ends, so the status flips on time. Driver offer cards disappear on their own using `expiresAt`.
 
+### 3.4 Scheduled rides (lazy dispatch, no cron)
+
+Same idea as expiry. `dispatchDueScheduledRides()` (`src/lib/rides.ts`, helpers in `src/lib/schedule.ts`) finds up to 10 `SCHEDULED` rides with `scheduledFor ≤ now + 10 min` and, for each one, runs the normal matching and one conditional update `WHERE id = ? AND status = 'SCHEDULED'` → `REQUESTED` with a fresh `requestedAt`, then emits `ride:offer`. It is called from `GET /api/driver/offers` (online drivers poll it every 3 s, so dispatch happens exactly when there is someone to offer to), `GET /api/rides/:id` and `GET /api/rides/active`. Two servers racing are safe: only one update finds the ride still `SCHEDULED`. Booking rules: 30 min to 7 days ahead, max 3 upcoming per rider, fare is quoted at booking time.
+
 ---
 
 ## 4. Database Schema (Prisma 7)
@@ -250,7 +263,7 @@ datasource db {
 
 enum Role         { RIDER DRIVER ADMIN }
 enum VehicleType  { BIKE AUTO CAR }
-enum RideStatus   { REQUESTED ACCEPTED ARRIVED STARTED COMPLETED CANCELLED NO_DRIVER }
+enum RideStatus   { SCHEDULED REQUESTED ACCEPTED ARRIVED STARTED COMPLETED CANCELLED NO_DRIVER }
 enum DriverStatus { PENDING APPROVED REJECTED }
 enum CancelledBy  { RIDER DRIVER SYSTEM }
 enum PaymentMethod { CASH }
@@ -317,12 +330,18 @@ model Ride {
   durationMin      Int
   routeGeometry    Json?                       // GeoJSON LineString from OSRM, for drawing the route
 
-  fare             Int                         // paise, final upfront fare
+  fare             Int                         // paise, final upfront fare (includes boostAmount)
+  boostAmount      Int           @default(0)   // paise the rider added (₹10/20/30) to get a driver faster
   surgeMultiplier  Float         @default(1)
   otp              String                      // 4 digits, shown to rider only
   paymentMethod    PaymentMethod @default(CASH)
 
   offeredDriverIds String[]      @default([])  // DriverProfile ids that received ride:offer
+
+  scheduledFor     DateTime?                   // pickup time of a ride booked for later (null = now)
+  riderLat         Float?                      // rider's live position while waiting for pickup
+  riderLng         Float?
+  riderLocationAt  DateTime?
 
   requestedAt      DateTime      @default(now())
   acceptedAt       DateTime?
@@ -425,6 +444,7 @@ They are declared in `schema.prisma` with Prisma's `partialIndexes` preview feat
 | `INVALID_TRANSITION` | 409 | Ride not in a state that allows this action |
 | `RIDE_TAKEN` | 409 | Another driver accepted first / offer expired |
 | `ACTIVE_RIDE_EXISTS` | 409 | Rider/driver already has an active ride |
+| `PHONE_REQUIRED` | 400 | Rider tried to book without a mobile number on their account (`PATCH /api/me` adds one) |
 | `RATE_LIMITED` | 429 | Too many login, register, geocode, fare-estimate, ride-request or OTP attempts |
 | `UPSTREAM_ERROR` | 502 | OSRM / Nominatim failed |
 | `INTERNAL_ERROR` | 500 | Anything else (logged) |
@@ -446,11 +466,12 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1),
 {
   id, status, vehicleType,
   pickup: { lat, lng, address }, drop: { lat, lng, address },
-  distanceKm, durationMin, fare, surgeMultiplier, paymentMethod,
+  distanceKm, durationMin, fare, boostAmount, scheduledFor, surgeMultiplier, paymentMethod,
   routeGeometry,                 // GeoJSON LineString or null
   otp?: string,                  // ONLY when the caller is the rider and status is ACCEPTED or ARRIVED
-  rider: { id, name, phone? },   // phone only to the assigned driver during an active ride
-  driver: null | { id, name, phone?, rating: { avg, count }, vehicleType, vehicleNo, vehicleName, lat?, lng? },
+  rider: { id, name, phone?,     // phone only to the assigned driver while ACCEPTED/ARRIVED/STARTED
+           location: null | { lat, lng, at } }, // rider + assigned driver, only while ACCEPTED/ARRIVED
+  driver: null | { id, name, phone? /* rider only, same window */, rating: { avg, count }, vehicleType, vehicleNo, vehicleName, lat?, lng? },
   rating: null | { score, comment },
   requestedAt, acceptedAt, arrivedAt, startedAt, completedAt, cancelledAt, cancelledBy, cancelReason,
   offerExpiresAt?: string        // when status is REQUESTED
@@ -461,9 +482,10 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1),
 
 | Method & path | Role | Request | Response `data` | Notes |
 |---|---|---|---|---|
-| `POST /api/auth/register` | Public | `{ name: string 2-80, email: email (lowercased), password: string 8-72, phone?: /^[6-9]\d{9}$/, role: "RIDER" \| "DRIVER" }` | `{ id, name, email, role }` | 409 if email exists. ADMIN can't self-register. Rate-limited. |
+| `POST /api/auth/register` | Public | `{ name: string 2-80, email: email (lowercased), password: string 8-72, phone: /^[6-9]\d{9}$/ (required), role: "RIDER" \| "DRIVER" }` | `{ id, name, email, role }` | 409 if email exists. ADMIN can't self-register. Rate-limited. |
 | `GET/POST /api/auth/[...nextauth]` | Public | NextAuth | NextAuth | Credentials + Google. Google sign-ups get role RIDER. Inactive users are refused. |
 | `GET /api/me` | Any | none | `{ id, name, email, phone, role, driverProfile: null \| { id, status, isOnline, vehicleType, vehicleNo, vehicleName, rejectionReason } }` | Used by UI to decide what to show. |
+| `PATCH /api/me` | Any | `{ phone: /^[6-9]\d{9}$/ }` | `{ id, phone }` | Google sign-ups and older accounts add their number here. Booking needs it. |
 | `GET /api/socket/token` | Any | none | `{ token, expiresAt }` | 1 h JWT for the socket server. |
 
 ### 5.3 Places and fare
@@ -472,17 +494,19 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1),
 |---|---|---|---|---|
 | `GET /api/geocode/search?q=` | Any | `q: string 3-200` | `{ results: [{ label, lat, lng }] }` (max 5) | Proxies Nominatim; cached 24 h; 1 req/s throttle; called on submit, not per keystroke. |
 | `GET /api/geocode/reverse?lat=&lng=` | Any | `Point` (coerced) | `{ label }` | Used for map taps, pin drags and "use my location". Nominatim `zoom=18&addressdetails=1`; label built from spot name → street → colony/sector → city. If nothing finer than the city exists in OSM, adds "Near <closest named colony within 1 km>" from Overpass (best effort, 4 s timeout, cached per ~110 m). Cached on coordinates rounded to 4 decimals. |
-| `POST /api/fare/estimate` | Rider | `{ pickup: Point, drop: Point }` (must differ by > 50 m) | `{ distanceKm, durationMin, routeGeometry, options: [{ vehicleType, fare, surgeMultiplier, nearbyDrivers }] }` | One OSRM call, fares for all three types. `nearbyDrivers` = count within 5 km (helps UI show "No bikes nearby"). |
+| `POST /api/fare/estimate` | Rider | `{ pickup: Point, drop: Point }` (must differ by > 50 m) | `{ distanceKm, durationMin, routeGeometry, options: [{ vehicleType, fare, surgeMultiplier, nearbyDrivers, nearbyRating }] }` | One OSRM call, fares for all three types. `nearbyDrivers` = count within 5 km (helps UI show "No bikes nearby"). `nearbyRating` = average ★ of those drivers who have ratings, or null. Fares exclude any boost (the UI adds it). |
 
 ### 5.4 Rides (rider side)
 
 | Method & path | Role | Request | Response `data` | Notes |
 |---|---|---|---|---|
-| `POST /api/rides` | Rider | `{ pickup: Place, drop: Place, vehicleType }` | `{ ride: RideDTO, offeredCount: number }` | Recomputes route + fare. 409 `ACTIVE_RIDE_EXISTS`. Generates OTP. Runs matching; offers to nearest ≤3. If 0 drivers, ride is created directly as `NO_DRIVER` so the history is honest. |
+| `POST /api/rides` | Rider | `{ pickup: Place, drop: Place, vehicleType, boostRupees?: 0 \| 10 \| 20 \| 30, scheduledFor?: ISO date-time }` | `{ ride: RideDTO, offeredCount: number }` | 400 `PHONE_REQUIRED` without a phone. Recomputes route + fare; `fare` = calculated fare + boost (`boostAmount` stores the boost in paise). With `scheduledFor` (30 min to 7 days ahead, max 3 upcoming → 409 `CONFLICT`) the ride is saved as `SCHEDULED` and not offered yet (§3.4). Otherwise: 409 `ACTIVE_RIDE_EXISTS`, generates OTP, runs matching, offers to the nearest ≤3 (≤5 when boosted). If 0 drivers, ride is created directly as `NO_DRIVER` so the history is honest. |
 | `GET /api/rides?status=&page=&limit=` | Rider / Driver | `Pagination & { status?: RideStatus }` | `{ items: RideDTO[], page, limit, total }` | Rider sees own rides; driver sees rides assigned to them. |
 | `GET /api/rides/active` | Rider / Driver | none | `{ ride: RideDTO \| null }` | Restores UI after refresh. Runs lazy expiry. |
 | `GET /api/rides/:id` | Rider / Driver / Admin | `id` | `{ ride: RideDTO }` | Only the rider, the assigned driver, an offered driver (limited view, while REQUESTED) or admin. Runs lazy expiry. |
 | `POST /api/rides/:id/cancel` | Rider / Driver | `{ reason?: string ≤200 }` | `{ ride: RideDTO }` | Allowed per state table. Emits `ride:status`; if it was REQUESTED, emits `ride:offer:closed` to offered drivers. |
+| `PATCH /api/rides/:id/rider-location` | Rider (owner) | `Point` | `{ ok: true }` | Only while ACCEPTED/ARRIVED (else 409 `INVALID_TRANSITION`). Saves `riderLat/riderLng/riderLocationAt`, then emits `rider:location` to `ride:{id}`. Sent every ~5 s by the rider's ride page. |
+| `GET /api/rides/:id/driver-reviews` | Rider (owner) | none | `{ reviews: [{ score, comment, createdAt, riderFirstName }] }` | Latest 3 reviews of the assigned driver (empty before a driver accepts). Shown while waiting for pickup. |
 | `POST /api/rides/:id/rate` | Rider | `{ score: int 1-5, comment?: string ≤500 }` | `{ rating: { score, comment } }` | 201. Only COMPLETED, own ride, once (409 `CONFLICT`; the unique `rideId` catches double clicks). Transaction: create Rating, then one atomic `UPDATE` sets `ratingAvg = (avg×count + score)/(count+1)`, `ratingCount + 1`. |
 
 ### 5.5 Rides (driver side)
@@ -501,7 +525,7 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1),
 |---|---|---|---|---|
 | `POST /api/driver/onboard` | Driver | `{ vehicleType, vehicleNo: string 4-15 (normalized uppercase, no spaces), vehicleName: string 2-60 }` | `{ driverProfile }` | Creates profile as PENDING. If REJECTED, re-submitting updates it and resets to PENDING. 409 if vehicle number taken. |
 | `GET /api/driver/me` | Driver | none | `{ driverProfile, activeRide: RideDTO \| null }` | |
-| `GET /api/driver/offers` | Driver | none | `{ offers: [{ rideId, vehicleType, pickup, drop, distanceKm, durationMin, fare, pickupDistanceKm, expiresAt }] }` | Open offers for this driver (still REQUESTED, < 60 s old). Polling fallback for the `ride:offer` socket event; added in Phase 5. |
+| `GET /api/driver/offers` | Driver | none | `{ offers: [{ rideId, vehicleType, pickup, drop, distanceKm, durationMin, fare, boostAmount, pickupDistanceKm, expiresAt }] }` | Open offers for this driver (still REQUESTED, < 60 s old). Polling fallback for the `ride:offer` socket event; added in Phase 5. Dispatches due scheduled rides first (§3.4). |
 | `PATCH /api/driver/status` | Driver | `{ isOnline: boolean }` | `{ isOnline }` | 403 unless APPROVED. Can't go offline with an active ride (409). |
 | `PATCH /api/driver/location` | Driver | `Point` | `{ ok: true }` | Fallback for when the socket is down. Updates lat/lng/lastSeenAt. |
 | `GET /api/driver/earnings?range=today\|week\|month\|all` | Driver | query | `{ total, rideCount, avgFare, daily: [{ date, amount, rides }], ratingAvg, ratingCount }` | Default range `week`. Sum of `fare` (paise) over COMPLETED rides by `completedAt`; days are India time (UTC+5:30), `week` = last 7 local days incl. today, `month` = 30. Driver keeps 100%; commission is a future idea. |
@@ -549,11 +573,12 @@ Shared types live in `src/lib/socket-events.ts` and are imported by both the bro
 
 | Event | Sent to | Payload | Triggered by |
 |---|---|---|---|
-| `ride:offer` | `user:{driverUserId}` (≤3 drivers) | `{ rideId, vehicleType, pickup: Place, drop: Place, distanceKm, durationMin, fare, pickupDistanceKm, expiresAt }` | `POST /api/rides` |
+| `ride:offer` | `user:{driverUserId}` (≤3 drivers, ≤5 if boosted) | `{ rideId, vehicleType, pickup: Place, drop: Place, distanceKm, durationMin, fare, boostAmount, pickupDistanceKm, expiresAt }` | `POST /api/rides`, scheduled-ride dispatch |
 | `ride:offer:closed` | offered drivers who didn't win | `{ rideId, reason: "TAKEN" \| "CANCELLED" \| "EXPIRED" }` | accept, cancel, expiry |
 | `ride:accepted` | `user:{riderId}` | `{ rideId, driver: { name, phone, rating, vehicleType, vehicleNo, vehicleName, lat, lng } }` | accept |
 | `ride:status` | `ride:{rideId}` + `user:{riderId}` + `user:{driverUserId}` | `{ rideId, status, at, cancelledBy? }` | every status change |
 | `driver:location` | `ride:{rideId}` | `{ rideId, lat, lng, heading?, at }` | driver's `driver:location` |
+| `rider:location` | `ride:{rideId}` | `{ rideId, lat, lng, at }` | `PATCH /api/rides/:id/rider-location` (REST writes first, then announces) |
 | `driver:approval` | `user:{driverUserId}` | `{ status: "APPROVED" \| "REJECTED", reason? }` | admin decision |
 
 The client treats every server event as a hint: it updates the cache, and the next REST fetch is the truth.

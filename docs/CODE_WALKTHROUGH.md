@@ -183,8 +183,41 @@ older than 60 s?" and update it then (`expireIfStale`). This is called
 5. In the browser, socket events only refresh the TanStack Query cache. The
    same queries also poll every ~10 s, so the app works without sockets.
 
+6. **The rider's location goes the other way, through REST.** While waiting
+   for pickup (ACCEPTED/ARRIVED), the rider's page (`useRiderLocationSharing`)
+   sends `PATCH /api/rides/:id/rider-location` every ~5 s. The API saves it on
+   the ride and calls `emitToRooms()` with `rider:location`, so the driver's
+   map shows a blue dot. Once the trip starts they are in the same car, so
+   sharing stops and `toRideDTO` stops returning it.
+
 **Q: Why a separate socket server?** Vercel-style serverless functions can't
 hold long-lived WebSocket connections. A small always-on Node process can.
+
+## 9b. Phone numbers, boost, scheduled rides and reviews
+
+**Files:** `src/lib/ride-dto.ts`, `src/lib/rides.ts`, `src/lib/schedule.ts`
+
+- **Phone numbers:** every account needs one (sign-up asks; Google users add it
+  before their first booking, `PATCH /api/me`). `toRideDTO` returns the other
+  person's number only while the ride is ACCEPTED, ARRIVED or STARTED. After
+  COMPLETED or CANCELLED the API simply stops sending it, so a driver can't
+  call a rider later. Rule enforced on the server, not just hidden in the UI.
+- **Fare boost:** the rider picks +₹10/20/30. The server checks it is one of
+  those values, stores it in paise (`boostAmount`) and adds it to `fare`. A
+  boosted ride is offered to 5 drivers instead of 3, and the offer card shows
+  "incl. +₹20 boost". The driver keeps it (earnings sum `fare`).
+- **Scheduled rides:** saved as `SCHEDULED` with a `scheduledFor` time. No
+  cron: when online drivers poll for offers (every 3 s) the server first
+  checks for rides due in the next 10 minutes and turns them into normal
+  `REQUESTED` rides with one conditional update (same race-safe trick as
+  accept). Missed by 15+ minutes → `NO_DRIVER`.
+- **Reviews:** while choosing a vehicle the fare estimate shows the average
+  ★ of nearby drivers; once a driver accepts, the rider sees that driver's 3
+  latest reviews (`GET /api/rides/:id/driver-reviews`, first names only).
+
+**Q: Why not a job queue for scheduled rides?** It would need Redis or a cron
+service. Lazy dispatch reuses requests that already happen and is correct
+after restarts. At scale I'd move it to a scheduled job.
 
 ## 10. Starting the trip with the OTP
 

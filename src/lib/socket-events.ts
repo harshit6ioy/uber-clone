@@ -13,7 +13,8 @@ export type RideOfferPayload = {
   drop: PlaceDTO;
   distanceKm: number;
   durationMin: number;
-  fare: number;
+  fare: number; // total, including boostAmount
+  boostAmount: number; // paise the rider added; shown as "+₹20 boost"
   pickupDistanceKm: number;
   expiresAt: string;
 };
@@ -24,6 +25,7 @@ export type ServerEvents = {
   "ride:accepted": { rideId: string };
   "ride:status": { rideId: string; status: RideStatus; at: string; cancelledBy?: string | null };
   "driver:location": { rideId: string; lat: number; lng: number; heading?: number; at: string };
+  "rider:location": { rideId: string; lat: number; lng: number; at: string };
   "driver:approval": { status: "APPROVED" | "REJECTED"; reason?: string | null };
 };
 

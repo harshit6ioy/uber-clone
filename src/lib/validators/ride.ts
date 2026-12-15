@@ -1,9 +1,12 @@
 import { z } from "zod";
+import { FARE_BOOST_OPTIONS_RUPEES } from "@/lib/constants";
 import { haversineKm } from "@/lib/haversine";
-import { Pagination, Place, VehicleType } from "./common";
+import { scheduleError } from "@/lib/schedule";
+import { Pagination, Place, Point, VehicleType } from "./common";
 import { MIN_TRIP_KM } from "./geo";
 
 export const RideStatusEnum = z.enum([
+  "SCHEDULED",
   "REQUESTED",
   "ACCEPTED",
   "ARRIVED",
@@ -13,12 +16,38 @@ export const RideStatusEnum = z.enum([
   "NO_DRIVER",
 ]);
 
+/** Extra rupees the rider adds to get a driver faster: 0, 10, 20 or 30. */
+export const FareBoost = z
+  .number()
+  .int()
+  .refine((n) => (FARE_BOOST_OPTIONS_RUPEES as readonly number[]).includes(n), {
+    message: "Boost must be ₹0, ₹10, ₹20 or ₹30",
+  });
+
 export const CreateRideSchema = z
-  .object({ pickup: Place, drop: Place, vehicleType: VehicleType })
+  .object({
+    pickup: Place,
+    drop: Place,
+    vehicleType: VehicleType,
+    boostRupees: FareBoost.default(0),
+    // Leave out (or null) to ride now; an ISO date-time to book for later.
+    scheduledFor: z.iso
+      .datetime({ offset: true })
+      .transform((s) => new Date(s))
+      .nullish(),
+  })
   .refine((v) => haversineKm(v.pickup, v.drop) > MIN_TRIP_KM, {
     message: "Pickup and drop are the same place",
     path: ["drop"],
+  })
+  .superRefine((v, ctx) => {
+    // instanceof: if the date text itself was invalid, Zod already reported that.
+    const error = v.scheduledFor instanceof Date ? scheduleError(v.scheduledFor) : null;
+    if (error) ctx.addIssue({ code: "custom", message: error, path: ["scheduledFor"] });
   });
+
+// PATCH /api/rides/:id/rider-location { lat, lng }
+export const RiderLocationSchema = Point;
 
 export const CancelRideSchema = z.object({ reason: z.string().trim().max(200).optional() });
 

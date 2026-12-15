@@ -8,18 +8,20 @@ import type { RideView } from "@/hooks/useRide";
 import { apiFetch } from "@/lib/api-client";
 import { formatDistance, formatINR } from "@/lib/format";
 
-type Filter = "ACTIVE" | "" | "COMPLETED" | "CANCELLED" | "NO_DRIVER";
+type Filter = "ACTIVE" | "" | "SCHEDULED" | "COMPLETED" | "CANCELLED" | "NO_DRIVER";
 type Page = { items: RideView[]; page: number; limit: number; total: number };
 
 const LIMIT = 20;
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "ACTIVE", label: "Active" },
   { value: "", label: "All" },
+  { value: "SCHEDULED", label: "Scheduled" },
   { value: "COMPLETED", label: "Completed" },
   { value: "CANCELLED", label: "Cancelled" },
   { value: "NO_DRIVER", label: "No driver" },
 ];
 const STATUS: Record<RideView["status"], { label: string; className: string }> = {
+  SCHEDULED: { label: "Scheduled", className: "bg-brand-soft text-brand-ink" },
   REQUESTED: { label: "Searching", className: "bg-warn-soft text-warn" },
   ACCEPTED: { label: "Driver on the way", className: "bg-info-soft text-info" },
   ARRIVED: { label: "Driver arrived", className: "bg-info-soft text-info" },

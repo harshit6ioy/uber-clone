@@ -13,6 +13,7 @@ import type { PricingInput } from "@/lib/fare";
 // database; at real scale these would come from a reporting table or cache.
 
 const ALL_STATUSES: RideStatus[] = [
+  "SCHEDULED",
   "REQUESTED",
   "ACCEPTED",
   "ARRIVED",

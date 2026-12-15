@@ -45,12 +45,17 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 - Pick pickup and drop-off on a map (with address search)
 - See distance, ETA and fare for Bike / Auto / Car
 - Request a ride and see the driver coming **live**
+- Add a **+₹10 / +₹20 / +₹30 boost** to get a driver faster
+- **Schedule a ride** for later (30 min to 7 days ahead)
+- See nearby drivers' average rating while choosing, and the assigned driver's **recent reviews** while waiting
+- **Call the driver** during the ride (numbers are hidden again once the ride ends)
 - Ride history and rating of the driver
 
 ### Driver
 - Sign up as driver, add vehicle details
 - Go **Online / Offline**
 - Receive a ride request, **Accept / Reject**
+- See the rider's **live location** while heading to pickup, and call them
 - Update trip status: Arrived → Start (OTP) → Complete
 - See earnings
 
@@ -63,6 +68,10 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 |---|---|---|
 | Live map | Yes | Leaflet + OpenStreetMap |
 | Live driver tracking | Yes | Socket.IO |
+| Live rider location (until pickup) | Yes | REST every 5 s + Socket.IO announce |
+| Scheduled rides | Yes | `SCHEDULED` status, lazy dispatch 10 min before pickup |
+| Fare boost | Yes | +₹10/20/30, offered to more drivers |
+| Masked phone numbers | Yes | Shared only while the ride is active |
 | Nearby driver matching | Yes | Haversine distance |
 | Fare estimate | Yes | Base + per km + per min |
 | Ride state machine | Yes | Enum + validated transitions |

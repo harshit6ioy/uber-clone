@@ -17,6 +17,7 @@ import { formatDistance, formatDuration, formatINR } from "@/lib/format";
 import type { RouteGeometry } from "@/lib/osrm";
 
 const TITLE: Record<RideView["status"], string> = {
+  SCHEDULED: "Scheduled ride",
   REQUESTED: "Ride request",
   ACCEPTED: "Head to pickup",
   ARRIVED: "Waiting for rider",
@@ -53,6 +54,8 @@ export function TripView({ id }: { id: string }) {
   if (isError) return <Alert>{error.message}</Alert>;
 
   const canCancel = ride.status === "ACCEPTED" || ride.status === "ARRIVED";
+  // The rider shares their live position until pickup (blue dot on the map).
+  const waitingForRider = canCancel;
   const finished = ["COMPLETED", "CANCELLED", "NO_DRIVER"].includes(ride.status);
 
   return (
@@ -62,6 +65,7 @@ export function TripView({ id }: { id: string }) {
           pickup={ride.pickup}
           drop={ride.drop}
           driver={gps.position}
+          rider={waitingForRider ? ride.rider.location : null}
           route={(ride.routeGeometry as RouteGeometry | null) ?? null}
         />
       </div>
@@ -80,6 +84,13 @@ export function TripView({ id }: { id: string }) {
           <div>
             <p className="text-xs text-muted">Rider</p>
             <p className="font-semibold text-ink">{ride.rider.name}</p>
+            {waitingForRider && (
+              <p className="text-xs text-muted">
+                {ride.rider.location
+                  ? "Blue dot = rider's live location"
+                  : "Rider location not shared yet"}
+              </p>
+            )}
           </div>
           {ride.rider.phone && !finished && (
             <a
@@ -106,6 +117,11 @@ export function TripView({ id }: { id: string }) {
             </span>
             <span className="font-bold text-ink">{formatINR(ride.fare)}</span>
           </p>
+          {ride.boostAmount > 0 && (
+            <p className="text-right text-xs text-success">
+              includes {formatINR(ride.boostAmount)} boost from the rider
+            </p>
+          )}
         </div>
 
         {ride.status === "COMPLETED" && <TripSummary ride={ride} audience="driver" />}

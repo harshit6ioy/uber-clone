@@ -22,6 +22,12 @@ export function TripSummary({ ride, audience }: { ride: RideView; audience: "rid
         <dd className="text-right text-ink">
           {tripMin ? formatDuration(tripMin) : formatDuration(ride.durationMin)}
         </dd>
+        {ride.boostAmount > 0 && (
+          <>
+            <dt className="text-muted">Boost (included)</dt>
+            <dd className="text-right text-ink">{formatINR(ride.boostAmount)}</dd>
+          </>
+        )}
         <dt className="text-muted">Fare type</dt>
         <dd className="text-right text-ink">Upfront, no surprises</dd>
       </dl>

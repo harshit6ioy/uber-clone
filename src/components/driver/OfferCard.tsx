@@ -36,7 +36,14 @@ export function OfferCard({
           {left}s
         </span>
       </div>
-      <p className="text-3xl font-bold text-ink">{formatINR(offer.fare)}</p>
+      <p className="flex items-baseline gap-2 text-3xl font-bold text-ink">
+        {formatINR(offer.fare)}
+        {offer.boostAmount > 0 && (
+          <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">
+            incl. +{formatINR(offer.boostAmount)} boost
+          </span>
+        )}
+      </p>
       <p className="text-sm text-muted">
         {offer.pickupDistanceKm != null
           ? `${formatDistance(offer.pickupDistanceKm)} to pickup · `

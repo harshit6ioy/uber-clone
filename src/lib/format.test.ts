@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDistance, formatDuration, formatINR } from "./format";
+import { formatDistance, formatDuration, formatINR, formatPickupTime } from "./format";
 
 describe("format helpers", () => {
   it("formats paise as rupees", () => {
@@ -17,5 +17,14 @@ describe("format helpers", () => {
     expect(formatDuration(45)).toBe("45 min");
     expect(formatDuration(60)).toBe("1 h");
     expect(formatDuration(75)).toBe("1 h 15 min");
+  });
+});
+
+describe("formatPickupTime", () => {
+  it("shows the pickup time in India time", () => {
+    const text = formatPickupTime("2026-12-16T13:00:00Z"); // 6:30 pm IST
+    expect(text).toMatch(/16 Dec/);
+    expect(text).toMatch(/6:30/);
+    expect(text.toLowerCase()).toMatch(/pm/);
   });
 });

@@ -25,6 +25,7 @@ enum VehicleType {
 }
 
 enum RideStatus {
+  SCHEDULED // booked for later; becomes REQUESTED shortly before pickup time
   REQUESTED
   ACCEPTED
   ARRIVED
@@ -112,12 +113,20 @@ model Ride {
   durationMin   Int
   routeGeometry Json? // GeoJSON LineString from OSRM
 
-  fare            Int // paise, final upfront fare
+  fare            Int // paise, final upfront fare (includes boostAmount)
+  boostAmount     Int           @default(0) // paise the rider added to get a driver faster
   surgeMultiplier Float         @default(1)
   otp             String // 4 digits, shown to the rider only
   paymentMethod   PaymentMethod @default(CASH)
 
   offeredDriverIds String[] @default([]) // DriverProfile ids that received ride:offer
+
+  scheduledFor DateTime? // pickup time for a ride booked in advance (null = ride now)
+
+  // Rider's live position while waiting for pickup, shown to the assigned driver.
+  riderLat        Float?
+  riderLng        Float?
+  riderLocationAt DateTime?
 
   requestedAt  DateTime     @default(now())
   acceptedAt   DateTime?
@@ -133,6 +142,7 @@ model Ride {
   @@index([riderId, requestedAt])
   @@index([driverId, requestedAt])
   @@index([status])
+  @@index([status, scheduledFor])
   // Last line of defence behind the app checks: the database itself refuses a
   // second active ride for the same rider or driver (partial unique indexes).
   // The WHERE text is in Postgres' normalized form so `migrate diff` sees no drift.

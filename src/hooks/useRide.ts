@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
-import { ACTIVE_RIDE_POLL_MS, SEARCH_POLL_MS } from "@/lib/constants";
+import { ACTIVE_RIDE_POLL_MS, SCHEDULED_POLL_MS, SEARCH_POLL_MS } from "@/lib/constants";
 import type { RideDTO } from "@/lib/ride-dto";
 
 // Dates arrive as ISO strings over JSON.
@@ -15,7 +15,13 @@ export type RideView = Omit<
   | "completedAt"
   | "cancelledAt"
   | "offerExpiresAt"
+  | "scheduledFor"
+  | "rider"
 > & {
+  rider: Omit<RideDTO["rider"], "location"> & {
+    location: { lat: number; lng: number; at: string | null } | null;
+  };
+  scheduledFor: string | null;
   requestedAt: string;
   acceptedAt: string | null;
   arrivedAt: string | null;
@@ -35,6 +41,7 @@ export function useRide(id: string) {
     refetchInterval: (q) => {
       const status = q.state.data?.status;
       if (status === "REQUESTED") return SEARCH_POLL_MS;
+      if (status === "SCHEDULED") return SCHEDULED_POLL_MS; // waiting for its pickup time
       if (status === "ACCEPTED" || status === "ARRIVED" || status === "STARTED")
         return ACTIVE_RIDE_POLL_MS;
       return false; // finished rides don't change

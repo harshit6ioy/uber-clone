@@ -16,6 +16,7 @@ type Stats = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
+  SCHEDULED: "Scheduled",
   REQUESTED: "Searching",
   ACCEPTED: "Driver on the way",
   ARRIVED: "Driver arrived",

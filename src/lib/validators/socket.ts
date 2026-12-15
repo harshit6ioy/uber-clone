@@ -21,6 +21,7 @@ export const InternalEmitSchema = z.object({
     "ride:accepted",
     "ride:status",
     "driver:location",
+    "rider:location",
     "driver:approval",
   ]),
   payload: z.record(z.string(), z.unknown()),
