@@ -77,7 +77,7 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 | Layer | Tool | Why it's fresher-friendly |
 |---|---|---|
 | Framework | **Next.js 14 (App Router) + TypeScript** | Frontend + backend in one project |
-| Styling | **Tailwind CSS** | Fast UI, no custom CSS files |
+| Styling | **Tailwind CSS** + a few colour tokens | Fast UI; light/dark theme by swapping CSS variables |
 | Maps | **Leaflet + react-leaflet + OpenStreetMap** | Free, **no credit card or API key** |
 | Routing / ETA | **OSRM public API** | Free route, distance, duration |
 | Address search | **Nominatim (OpenStreetMap)** | Free geocoding |

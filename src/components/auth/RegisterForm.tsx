@@ -71,10 +71,10 @@ export function RegisterForm() {
               type="button"
               aria-pressed={role === o.value}
               onClick={() => setRole(o.value)}
-              className={`rounded-xl border p-3 text-left transition ${role === o.value ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" : "border-zinc-300 hover:bg-zinc-50"}`}
+              className={`rounded-xl border p-3 text-left transition ${role === o.value ? "border-ink bg-brand-soft ring-1 ring-ink" : "border-line-strong hover:bg-sunken"}`}
             >
-              <span className="block text-sm font-semibold text-zinc-900">{o.title}</span>
-              <span className="block text-xs text-zinc-600">{o.text}</span>
+              <span className="block text-sm font-semibold text-ink">{o.title}</span>
+              <span className="block text-xs text-muted">{o.text}</span>
             </button>
           ))}
         </fieldset>
@@ -106,14 +106,14 @@ export function RegisterForm() {
           {role === "DRIVER" ? "Create driver account" : "Create rider account"}
         </Button>
         {role === "DRIVER" && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-muted">
             Next you&apos;ll add your vehicle. An admin approves drivers before they can go online.
           </p>
         )}
       </form>
-      <p className="mt-6 text-center text-sm text-zinc-600">
+      <p className="mt-6 text-center text-sm text-muted">
         Already have an account?{" "}
-        <Link href="/login" className="font-semibold text-emerald-700 hover:underline">
+        <Link href="/login" className="font-semibold text-brand-ink hover:underline">
           Log in
         </Link>
       </p>

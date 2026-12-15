@@ -1,20 +1,154 @@
 @import "tailwindcss";
 
-/* Light theme only for now; dark mode can come in the polish phase. */
-:root {
+/*
+ * RideX design tokens.
+ * Components never use raw palette classes like `bg-zinc-100`. They use names
+ * that say what a colour is for (`bg-surface`, `text-muted`, `bg-brand`), and
+ * each theme fills those names in. Switching theme = swapping one attribute on <html>.
+ */
+
+/* `dark:` utilities follow the data-theme attribute set by the theme script, not the OS. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+[data-theme="light"] {
+  /* "only light" also stops Chrome's forced dark mode from inverting the light theme. */
   color-scheme: only light;
-  --background: #fafafa;
-  --foreground: #18181b;
+
+  --canvas: #f4f1ea; /* page background: warm paper, not pure white */
+  --surface: #ffffff; /* cards and side panels */
+  --sunken: #ebe6dc; /* quiet fills: segmented controls, hovers, skeletons */
+  --line: #e0d9cb;
+  --line-strong: #cbc2b0;
+
+  --ink: #16140f; /* main text */
+  --ink-soft: #3b372e;
+  --muted: #6a6354;
+  --faint: #a1998a;
+
+  --brand: #ffc21a; /* taxi yellow */
+  --brand-strong: #f2b000;
+  --on-brand: #16140f; /* text on yellow is always dark */
+  --brand-soft: #fff3cc;
+  --brand-ink: #8a5800; /* yellow is unreadable as text on light, so links use this */
+
+  --pickup: #14a05a;
+  --drop: #e0483e;
+
+  --success: #12804a;
+  --success-soft: #dcf3e5;
+  --danger: #c8352b;
+  --danger-soft: #fde5e2;
+  --warn: #a4590a;
+  --warn-soft: #fdecd3;
+  --info: #1f5fbf;
+  --info-soft: #e0ebfb;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: #0f0e0c;
+  --surface: #191814;
+  --sunken: #24221d;
+  --line: #2e2b25;
+  --line-strong: #46423a;
+
+  --ink: #f3efe5;
+  --ink-soft: #d8d2c4;
+  --muted: #a29a89;
+  --faint: #6e6759;
+
+  --brand: #ffc21a;
+  --brand-strong: #ffd15a;
+  --on-brand: #16140f;
+  --brand-soft: #2d2410;
+  --brand-ink: #ffcc47;
+
+  --pickup: #2fc677;
+  --drop: #ff6b5f;
+
+  --success: #4fd08a;
+  --success-soft: #15291d;
+  --danger: #ff7a6e;
+  --danger-soft: #34191a;
+  --warn: #f5b14c;
+  --warn-soft: #33240f;
+  --info: #7fb0ff;
+  --info-soft: #16233a;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-on-brand: var(--on-brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-pickup: var(--pickup);
+  --color-drop: var(--drop);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
+  --font-sans: var(--font-body);
+  --font-display: var(--font-heading);
+  --font-mono: var(--font-code);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--canvas);
+  color: var(--ink);
+  transition: background-color 0.2s ease;
+}
+
+/* Headings use the display face; tight tracking makes big type feel deliberate. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+::selection {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+/* ---------- Leaflet maps ---------- */
+
+.leaflet-container {
+  background: var(--sunken);
+  font-family: var(--font-body);
+}
+
+/*
+ * OpenStreetMap only serves light tiles. In dark mode we invert them and rotate
+ * the hue back so water stays blue and parks stay green. Only the tile layer is
+ * filtered, so pins and the route line keep their real colours.
+ */
+[data-theme="dark"] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85) saturate(0.6);
+}
+
+[data-theme="dark"] .leaflet-container .leaflet-control-attribution {
+  background: rgb(25 24 20 / 0.8);
+  color: var(--muted);
+}
+
+[data-theme="dark"] .leaflet-container .leaflet-control-attribution a {
+  color: var(--ink-soft);
 }

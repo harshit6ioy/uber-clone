@@ -7,7 +7,7 @@ import { TripActions } from "@/components/driver/TripActions";
 import { LazyMap } from "@/components/map/LazyMap";
 import { TripSummary } from "@/components/ride/TripSummary";
 import { Alert } from "@/components/ui/Alert";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { DRIVER_ME_KEY } from "@/hooks/useDriverMe";
 import { useLocationSharing } from "@/hooks/useLocationSharing";
 import { rideKey, useRide, type RideView } from "@/hooks/useRide";
@@ -49,7 +49,7 @@ export function TripView({ id }: { id: string }) {
     void queryClient.invalidateQueries({ queryKey: DRIVER_ME_KEY });
   }, [finishedNow, queryClient]);
 
-  if (isPending) return <div className="h-96 animate-pulse rounded-2xl bg-zinc-100" />;
+  if (isPending) return <div className="h-96 animate-pulse rounded-2xl bg-sunken" />;
   if (isError) return <Alert>{error.message}</Alert>;
 
   const canCancel = ride.status === "ACCEPTED" || ride.status === "ARRIVED";
@@ -65,46 +65,46 @@ export function TripView({ id }: { id: string }) {
           route={(ride.routeGeometry as RouteGeometry | null) ?? null}
         />
       </div>
-      <aside className="flex-1 space-y-4 overflow-y-auto bg-white p-4 md:order-1 md:w-[400px] md:flex-none md:border-r md:border-zinc-200">
+      <aside className="flex-1 space-y-4 overflow-y-auto bg-surface p-4 md:order-1 md:w-[400px] md:flex-none md:border-r md:border-line">
         <div>
-          <h1 className="text-xl font-bold text-zinc-900">{TITLE[ride.status]}</h1>
+          <h1 className="text-xl font-bold text-ink">{TITLE[ride.status]}</h1>
           {ride.status === "CANCELLED" && (
-            <p className="text-sm text-zinc-600">
+            <p className="text-sm text-muted">
               {ride.cancelledBy === "RIDER" ? "The rider cancelled" : "You cancelled this ride"}
               {ride.cancelReason ? `: ${ride.cancelReason}` : "."}
             </p>
           )}
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-zinc-200 p-3">
+        <div className="flex items-center justify-between rounded-xl border border-line p-3">
           <div>
-            <p className="text-xs text-zinc-500">Rider</p>
-            <p className="font-semibold text-zinc-900">{ride.rider.name}</p>
+            <p className="text-xs text-muted">Rider</p>
+            <p className="font-semibold text-ink">{ride.rider.name}</p>
           </div>
           {ride.rider.phone && !finished && (
             <a
               href={`tel:${ride.rider.phone}`}
-              className="rounded-full border border-zinc-300 px-3 py-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-50"
+              className="rounded-full border border-line-strong px-3 py-2 text-sm font-semibold text-ink hover:bg-sunken"
             >
               Call
             </a>
           )}
         </div>
 
-        <div className="space-y-2 rounded-xl border border-zinc-200 p-3 text-sm">
+        <div className="space-y-2 rounded-xl border border-line p-3 text-sm">
           <p className="flex gap-2">
-            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-600" />
+            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-pickup" />
             <span>{ride.pickup.address}</span>
           </p>
           <p className="flex gap-2">
-            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-red-600" />
+            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-drop" />
             <span>{ride.drop.address}</span>
           </p>
-          <p className="flex justify-between border-t border-zinc-100 pt-2 text-zinc-600">
+          <p className="flex justify-between border-t border-line pt-2 text-muted">
             <span>
               {formatDistance(ride.distanceKm)} · {formatDuration(ride.durationMin)} · Collect cash
             </span>
-            <span className="font-bold text-zinc-900">{formatINR(ride.fare)}</span>
+            <span className="font-bold text-ink">{formatINR(ride.fare)}</span>
           </p>
         </div>
 
@@ -133,10 +133,7 @@ export function TripView({ id }: { id: string }) {
             </Button>
           ))}
         {finished && (
-          <Link
-            href="/driver"
-            className="block rounded-xl bg-emerald-600 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-emerald-700"
-          >
+          <Link href="/driver" className={buttonClass("primary", "w-full")}>
             Back to dashboard
           </Link>
         )}

@@ -10,7 +10,7 @@ export default function LoginPage() {
   return (
     <AuthCard title="Welcome back" subtitle="Log in as a rider, driver or admin.">
       {/* LoginForm reads ?callbackUrl, so it renders at request time */}
-      <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-zinc-100" />}>
+      <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-sunken" />}>
         <LoginForm googleEnabled={isGoogleEnabled} />
       </Suspense>
     </AuthCard>

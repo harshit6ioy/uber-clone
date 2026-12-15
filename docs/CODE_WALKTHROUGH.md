@@ -254,3 +254,4 @@ Good honest answers, each one small:
 | Live updates                           | `socket-server/server.ts`, `src/lib/realtime.ts`, `src/hooks/useSocket.ts` |
 | Tunable numbers (5 km, 60 s, 3 offers) | `src/lib/constants.ts`                                                     |
 | Database tables                        | `prisma/schema.prisma`                                                     |
+| Colours and light/dark theme           | `src/app/globals.css`, `src/lib/theme.ts`, `src/components/ui/ThemeToggle.tsx` |

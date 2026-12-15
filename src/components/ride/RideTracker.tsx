@@ -8,7 +8,7 @@ import { DriverCard } from "@/components/ride/DriverCard";
 import { RatingForm } from "@/components/ride/RatingForm";
 import { TripSummary } from "@/components/ride/TripSummary";
 import { Alert } from "@/components/ui/Alert";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { useSecondsLeft } from "@/components/ui/Countdown";
 import { rideKey, useRide, type RideView } from "@/hooks/useRide";
 import { useRideRealtime } from "@/hooks/useRideRealtime";
@@ -34,8 +34,8 @@ const STATUS_TEXT: Record<RideView["status"], { title: string; text: string }> =
 
 function Otp({ code }: { code: string }) {
   return (
-    <div className="rounded-xl bg-zinc-900 p-4 text-center text-white">
-      <p className="text-xs tracking-wide text-zinc-300 uppercase">Your ride OTP</p>
+    <div className="rounded-xl bg-ink p-4 text-center text-canvas">
+      <p className="text-xs tracking-wide text-faint uppercase">Your ride OTP</p>
       <p
         className="mt-1 font-mono text-4xl font-bold tracking-[0.4em]"
         aria-label={`OTP ${code.split("").join(" ")}`}
@@ -49,9 +49,9 @@ function Otp({ code }: { code: string }) {
 function Searching({ ride, onExpired }: { ride: RideView; onExpired: () => void }) {
   const left = useSecondsLeft(ride.offerExpiresAt, onExpired);
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-4">
-      <span className="h-3 w-3 animate-ping rounded-full bg-emerald-500" />
-      <p className="text-sm text-emerald-900">
+    <div className="flex items-center gap-3 rounded-xl bg-brand-soft p-4">
+      <span className="h-3 w-3 animate-ping rounded-full bg-brand" />
+      <p className="text-sm text-ink">
         Waiting for a driver to accept · <span className="font-semibold tabular-nums">{left}s</span>
       </p>
     </div>
@@ -70,7 +70,7 @@ export function RideTracker({ id }: { id: string }) {
     onSuccess: (d) => queryClient.setQueryData(rideKey(id), d.ride),
   });
 
-  if (isPending) return <div className="h-96 animate-pulse rounded-2xl bg-zinc-100" />;
+  if (isPending) return <div className="h-96 animate-pulse rounded-2xl bg-sunken" />;
   if (isError) return <Alert>{error.message}</Alert>;
 
   const statusText = STATUS_TEXT[ride.status];
@@ -91,20 +91,18 @@ export function RideTracker({ id }: { id: string }) {
           route={(ride.routeGeometry as RouteGeometry | null) ?? null}
         />
       </div>
-      <aside className="flex-1 space-y-4 overflow-y-auto bg-white p-4 md:order-1 md:w-[400px] md:flex-none md:border-r md:border-zinc-200">
+      <aside className="flex-1 space-y-4 overflow-y-auto bg-surface p-4 md:order-1 md:w-[400px] md:flex-none md:border-r md:border-line">
         <div>
-          <h1 className="text-xl font-bold text-zinc-900">{statusText.title}</h1>
-          {statusText.text && <p className="text-sm text-zinc-600">{statusText.text}</p>}
+          <h1 className="text-xl font-bold text-ink">{statusText.title}</h1>
+          {statusText.text && <p className="text-sm text-muted">{statusText.text}</p>}
           {inRide && (
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
-              <span
-                className={`h-2 w-2 rounded-full ${live ? "bg-emerald-500" : "bg-amber-400"}`}
-              />
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+              <span className={`h-2 w-2 rounded-full ${live ? "bg-success" : "bg-warn"}`} />
               {live ? "Live tracking" : "Updating every few seconds"}
             </p>
           )}
           {ride.status === "CANCELLED" && (
-            <p className="text-sm text-zinc-600">
+            <p className="text-sm text-muted">
               {ride.cancelledBy === "DRIVER" ? "Your driver cancelled" : "You cancelled this ride"}
               {ride.cancelReason ? `: ${ride.cancelReason}` : "."}
             </p>
@@ -121,20 +119,20 @@ export function RideTracker({ id }: { id: string }) {
           </>
         )}
 
-        <div className="space-y-2 rounded-xl border border-zinc-200 p-3 text-sm">
+        <div className="space-y-2 rounded-xl border border-line p-3 text-sm">
           <p className="flex gap-2">
-            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-600" />
-            <span className="text-zinc-800">{ride.pickup.address}</span>
+            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-pickup" />
+            <span className="text-ink">{ride.pickup.address}</span>
           </p>
           <p className="flex gap-2">
-            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-red-600" />
-            <span className="text-zinc-800">{ride.drop.address}</span>
+            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-drop" />
+            <span className="text-ink">{ride.drop.address}</span>
           </p>
-          <p className="flex justify-between border-t border-zinc-100 pt-2 text-zinc-600">
+          <p className="flex justify-between border-t border-line pt-2 text-muted">
             <span>
               {formatDistance(ride.distanceKm)} · {formatDuration(ride.durationMin)} · Cash
             </span>
-            <span className="font-bold text-zinc-900">{formatINR(ride.fare)}</span>
+            <span className="font-bold text-ink">{formatINR(ride.fare)}</span>
           </p>
         </div>
 
@@ -160,10 +158,7 @@ export function RideTracker({ id }: { id: string }) {
             </Button>
           ))}
         {finished && (
-          <Link
-            href="/rider"
-            className="block rounded-xl bg-emerald-600 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-emerald-700"
-          >
+          <Link href="/rider" className={buttonClass("primary", "w-full")}>
             {ride.status === "COMPLETED" ? "Book another ride" : "Try again"}
           </Link>
         )}

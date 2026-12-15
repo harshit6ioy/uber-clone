@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "My rides · RideX" };
 export default function RiderHistory() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-2xl font-bold text-zinc-900">My rides</h1>
+      <h1 className="text-2xl font-bold text-ink">My rides</h1>
       <RideHistory role="rider" />
     </div>
   );

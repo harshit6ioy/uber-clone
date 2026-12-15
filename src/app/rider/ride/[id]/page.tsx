@@ -11,7 +11,7 @@ function WithId() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-zinc-100" />}>
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-sunken" />}>
       <WithId />
     </Suspense>
   );

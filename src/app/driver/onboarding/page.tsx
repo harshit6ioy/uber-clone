@@ -16,12 +16,12 @@ export default function DriverOnboardingPage() {
     if (locked) router.replace("/driver");
   }, [locked, router]);
 
-  if (isPending || locked) return <div className="h-80 animate-pulse rounded-2xl bg-zinc-100" />;
+  if (isPending || locked) return <div className="h-80 animate-pulse rounded-2xl bg-sunken" />;
 
   return (
-    <div className="mx-auto max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-      <h1 className="text-xl font-bold text-zinc-900">Add your vehicle</h1>
-      <p className="mt-1 mb-5 text-sm text-zinc-600">
+    <div className="mx-auto max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-sm">
+      <h1 className="text-xl font-bold text-ink">Add your vehicle</h1>
+      <p className="mt-1 mb-5 text-sm text-muted">
         {profile?.status === "REJECTED"
           ? `Your last application was rejected: ${profile.rejectionReason}. Fix the details and resubmit.`
           : "Tell us what you drive. You can start taking rides once an admin approves you."}

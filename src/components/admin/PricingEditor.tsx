@@ -51,37 +51,37 @@ function RuleCard({ rule }: { rule: Rule }) {
 
   return (
     <form
-      className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4"
+      className="space-y-3 rounded-xl border border-line bg-surface p-4"
       aria-label={`${rule.vehicleType} pricing`}
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
       }}
     >
-      <h2 className="font-semibold text-zinc-900">{NAME[rule.vehicleType]}</h2>
+      <h2 className="font-semibold text-ink">{NAME[rule.vehicleType]}</h2>
       <div className="grid grid-cols-2 gap-3">
         {FIELDS.map((f) => (
           <label key={f.key} className="block space-y-1 text-sm">
-            <span className="text-zinc-600">{f.label} (₹)</span>
+            <span className="text-muted">{f.label} (₹)</span>
             <input
               name={f.key}
               inputMode="decimal"
               value={form[f.key]}
               onChange={(e) => setForm({ ...form, [f.key]: e.target.value.replace(/[^\d.]/g, "") })}
-              className="w-full rounded-xl border border-zinc-300 px-3 py-2 tabular-nums outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full rounded-xl border border-line-strong px-3 py-2 tabular-nums outline-none focus:ring-2 focus:ring-brand"
             />
           </label>
         ))}
       </div>
-      <p className="text-sm text-zinc-600">
+      <p className="text-sm text-muted">
         A {SAMPLE.km} km, {SAMPLE.min} min trip costs{" "}
-        <span className="font-semibold text-zinc-900">
+        <span className="font-semibold text-ink">
           {valid ? formatINR(calculateFare(parsed, SAMPLE.km, SAMPLE.min)) : "–"}
         </span>
       </p>
       {save.isError && <Alert>{save.error.message}</Alert>}
       {save.isSuccess && !dirty && (
-        <p className="text-sm text-emerald-700">Saved. New bookings use these prices.</p>
+        <p className="text-sm text-brand-ink">Saved. New bookings use these prices.</p>
       )}
       <Button type="submit" className="w-full" disabled={!valid || !dirty} loading={save.isPending}>
         Save {rule.vehicleType.toLowerCase()} prices
@@ -95,7 +95,7 @@ export function PricingEditor() {
     queryKey: ["admin-pricing"],
     queryFn: () => apiFetch<{ rules: Rule[] }>("/api/admin/pricing"),
   });
-  if (isPending) return <div className="h-64 animate-pulse rounded-xl bg-zinc-100" />;
+  if (isPending) return <div className="h-64 animate-pulse rounded-xl bg-sunken" />;
   if (isError) return <Alert>{error.message}</Alert>;
   return (
     <div className="grid gap-4 md:grid-cols-3">

@@ -64,9 +64,9 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
         </Button>
       </form>
       {googleEnabled && <GoogleButton />}
-      <p className="mt-6 text-center text-sm text-zinc-600">
+      <p className="mt-6 text-center text-sm text-muted">
         New to RideX?{" "}
-        <Link href="/register" className="font-semibold text-emerald-700 hover:underline">
+        <Link href="/register" className="font-semibold text-brand-ink hover:underline">
           Create an account
         </Link>
       </p>

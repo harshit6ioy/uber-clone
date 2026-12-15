@@ -29,7 +29,7 @@ The README is a strong starting point. This document keeps its spirit (simple mo
 | Layer | Choice | Version policy | Notes |
 |---|---|---|---|
 | Framework | Next.js App Router + TypeScript | **16.x** (decided) | Route Handlers for REST. `params` is a Promise (await it). Route protection file is `proxy.ts` in 16 (`middleware.ts` in 14/15). |
-| UI | React 19 + Tailwind CSS 4 | from `create-next-app` | No component library required. Optional: shadcn/ui later. |
+| UI | React 19 + Tailwind CSS 4 | from `create-next-app` | No component library. Colours are semantic tokens (`bg-surface`, `text-muted`, `bg-brand`) defined once in `src/app/globals.css`; light/dark theme = `data-theme` on `<html>`, saved in `localStorage` (`src/lib/theme.ts`, `ThemeToggle`). Fonts: Bricolage Grotesque (headings), Instrument Sans (body), Geist Mono. |
 | Maps | Leaflet 1.9 + react-leaflet 5 | react-leaflet 5 needs React 19 | Client-only component (dynamic import, `ssr: false`). |
 | Routing / ETA | OSRM public server | `router.project-osrm.org` | Only the `driving` profile exists publicly; used for all vehicle types. |
 | Geocoding | Nominatim | `nominatim.openstreetmap.org` | Server proxy, cached, max 1 req/s, search on submit only. |
