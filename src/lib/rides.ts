@@ -2,7 +2,10 @@ import type { RideStatus, Role } from "@/generated/prisma/enums";
 import { AppError } from "@/lib/api";
 import {
   ACTIVE_RIDE_STATUSES,
+  DRIVER_REVIEWS_SHOWN,
   MAX_OFFERS,
+  MAX_OFFERS_BOOSTED,
+  MAX_SCHEDULED_PER_RIDER,
   OFFER_TIMEOUT_MS,
   OTP_MAX_ATTEMPTS,
   OTP_WINDOW_MS,
@@ -20,7 +23,9 @@ import { createRateLimiter } from "@/lib/rate-limit";
 import { emitToRooms } from "@/lib/realtime";
 import { rideInclude, type RideWithRelations } from "@/lib/ride-dto";
 import { allowedFrom, CANCELLABLE_BY } from "@/lib/ride-state";
+import { dispatchCutoff, isMissed } from "@/lib/schedule";
 import { rooms, type RideOfferPayload } from "@/lib/socket-events";
+import type { PointInput } from "@/lib/validators/common";
 import type { CreateRideInput, RateRideInput } from "@/lib/validators/ride";
 
 /*
@@ -31,9 +36,9 @@ import type { CreateRideInput, RateRideInput } from "@/lib/validators/ride";
  *
  * The ride moves through these statuses (see src/lib/ride-state.ts):
  *
- *   REQUESTED ──accept──> ACCEPTED ──arrived──> ARRIVED ──OTP──> STARTED ──> COMPLETED
- *       │                    │                     │
- *       └──> NO_DRIVER       └───── CANCELLED <────┘
+ *   (SCHEDULED) ──due──> REQUESTED ──accept──> ACCEPTED ──arrived──> ARRIVED ──OTP──> STARTED ──> COMPLETED
+ *                            │                    │                     │
+ *                            └──> NO_DRIVER       └───── CANCELLED <────┘
  *
  * The one idea to remember: every status change is ONE conditional update.
  *
@@ -50,12 +55,14 @@ import type { CreateRideInput, RateRideInput } from "@/lib/validators/ride";
  * Sections in this file:
  *   1. Small helpers
  *   2. Lazy expiry of old requests
- *   3. Booking a ride (rider)
+ *   3. Booking a ride (rider), now or for later
+ *   3b. Dispatching scheduled rides when they are due
  *   4. Accepting / rejecting offers (driver)
  *   5. Cancelling
  *   6. Reading rides
  *   7. Trip lifecycle: arrived → started (OTP) → completed (driver)
  *   8. Rating and earnings
+ *   9. Rider's live location and the driver's reviews
  */
 
 export type Actor = { id: string; role: Role };
@@ -117,6 +124,7 @@ function describeOffer(ride: {
   distanceKm: number;
   durationMin: number;
   fare: number;
+  boostAmount: number;
   requestedAt: Date;
 }) {
   return {
@@ -127,6 +135,7 @@ function describeOffer(ride: {
     distanceKm: ride.distanceKm,
     durationMin: ride.durationMin,
     fare: ride.fare,
+    boostAmount: ride.boostAmount,
     expiresAt: offerExpiryTime(ride.requestedAt),
   };
 }
@@ -226,29 +235,74 @@ async function ensureRiderHasNoActiveRide(riderId: string) {
   });
 }
 
+/** The driver will call the rider at pickup, so a booking needs a phone number. */
+async function ensureRiderHasPhone(riderId: string) {
+  const rider = await prisma.user.findUnique({ where: { id: riderId }, select: { phone: true } });
+  if (!rider?.phone) {
+    throw new AppError("PHONE_REQUIRED", "Add your mobile number so your driver can call you");
+  }
+}
+
+/** A rider may keep only a few rides booked for later. */
+async function ensureScheduledLimit(riderId: string) {
+  const upcoming = await prisma.ride.count({ where: { riderId, status: "SCHEDULED" } });
+  if (upcoming >= MAX_SCHEDULED_PER_RIDER) {
+    throw new AppError(
+      "CONFLICT",
+      `You can have up to ${MAX_SCHEDULED_PER_RIDER} scheduled rides. Cancel one first.`,
+    );
+  }
+}
+
+/** Sends a "ride:offer" to each driver; boosted rides reach a few more drivers. */
+function sendOffers(ride: RideWithRelations, drivers: { userId: string; distanceKm: number }[]) {
+  const offer = describeOffer(ride);
+  for (const driver of drivers) {
+    void emitToRooms([rooms.user(driver.userId)], "ride:offer", {
+      ...offer,
+      pickupDistanceKm: roundToOneDecimal(driver.distanceKm),
+    });
+  }
+}
+
+/** How many drivers get the offer. Adding a boost widens the net from 3 to 5. */
+function offerLimit(boostAmount: number) {
+  return boostAmount > 0 ? MAX_OFFERS_BOOSTED : MAX_OFFERS;
+}
+
 /**
  * Rider books a ride:
- *   1. make sure they have no other ride going
- *   2. on the server, get the route, price it, and find nearby drivers
- *   3. save the ride (with a fresh OTP) and the list of drivers offered it
- *   4. send each offered driver a "ride:offer" socket event
+ *   1. make sure they have a phone number and no other ride going
+ *   2. on the server, get the route and price it (plus any boost the rider added)
+ *   3a. booked for later: save it as SCHEDULED and stop. It is offered to
+ *       drivers 10 minutes before the pickup time (see section 3b).
+ *   3b. riding now: find nearby drivers, save the ride (with a fresh OTP) and
+ *       the list of drivers offered it, then send each a "ride:offer" event
  */
 export async function createRide(riderId: string, input: CreateRideInput) {
+  const scheduledFor = input.scheduledFor ?? null;
+
   // Step 1
-  await ensureRiderHasNoActiveRide(riderId);
+  await ensureRiderHasPhone(riderId);
+  if (scheduledFor) await ensureScheduledLimit(riderId);
+  else await ensureRiderHasNoActiveRide(riderId);
 
   // Step 2. Never trust a fare sent by the browser: compute everything here.
+  // The boost arrives in rupees (10/20/30, checked by Zod) and is stored in paise.
+  const boostAmount = input.boostRupees * 100;
   const [route, pricingRules, nearbyDrivers] = await Promise.all([
     getRoute(input.pickup, input.drop),
     getPricingRules(),
-    findNearbyDrivers(input.pickup, input.vehicleType),
+    // Drivers near now don't matter for a ride hours away: we search again at dispatch.
+    scheduledFor ? Promise.resolve([]) : findNearbyDrivers(input.pickup, input.vehicleType),
   ]);
-  const offeredDrivers = nearbyDrivers.slice(0, MAX_OFFERS); // nearest first
-  const fare = calculateFare(pricingRules[input.vehicleType], route.distanceKm, route.durationMin);
+  const fare =
+    calculateFare(pricingRules[input.vehicleType], route.distanceKm, route.durationMin) +
+    boostAmount;
+  const offeredDrivers = nearbyDrivers.slice(0, offerLimit(boostAmount)); // nearest first
   const now = new Date();
-  const nobodyNearby = offeredDrivers.length === 0;
+  const nobodyNearby = !scheduledFor && offeredDrivers.length === 0;
 
-  // Step 3
   let ride: RideWithRelations;
   try {
     ride = await prisma.ride.create({
@@ -265,9 +319,12 @@ export async function createRide(riderId: string, input: CreateRideInput) {
         durationMin: route.durationMin,
         routeGeometry: route.geometry,
         fare,
+        boostAmount,
         otp: generateOtp(),
         offeredDriverIds: offeredDrivers.map((driver) => driver.id),
         requestedAt: now,
+        // Step 3a
+        ...(scheduledFor ? { status: "SCHEDULED", scheduledFor } : {}),
         // Nobody nearby: save the attempt as NO_DRIVER right away instead of waiting 60 s.
         ...(nobodyNearby ? { status: "NO_DRIVER", cancelledAt: now, cancelledBy: "SYSTEM" } : {}),
       },
@@ -281,16 +338,100 @@ export async function createRide(riderId: string, input: CreateRideInput) {
     throw err;
   }
 
-  // Step 4
-  const offer = describeOffer(ride);
-  for (const driver of offeredDrivers) {
-    void emitToRooms([rooms.user(driver.userId)], "ride:offer", {
-      ...offer,
-      pickupDistanceKm: roundToOneDecimal(driver.distanceKm),
+  // Step 3b
+  sendOffers(ride, offeredDrivers);
+  return { ride, offeredCount: offeredDrivers.length };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 3b. Dispatching scheduled rides when they are due
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// No cron job: online drivers ask for offers every few seconds, riders open
+// their ride page, and each of those reads first calls this function. If a
+// scheduled ride's pickup time is within 10 minutes, it becomes a normal
+// REQUESTED ride and is offered to nearby drivers, exactly like "ride now".
+
+/** Turns one due SCHEDULED ride into REQUESTED (or NO_DRIVER). Safe if two servers race. */
+async function dispatchScheduledRide(ride: {
+  id: string;
+  riderId: string;
+  pickupLat: number;
+  pickupLng: number;
+  vehicleType: RideOfferPayload["vehicleType"];
+  boostAmount: number;
+  scheduledFor: Date | null;
+}) {
+  const now = new Date();
+  const missed = ride.scheduledFor != null && isMissed(ride.scheduledFor, now);
+  const drivers = missed
+    ? []
+    : (
+        await findNearbyDrivers({ lat: ride.pickupLat, lng: ride.pickupLng }, ride.vehicleType)
+      ).slice(0, offerLimit(ride.boostAmount));
+
+  // Too late, or nobody around: close it as NO_DRIVER so the rider can rebook.
+  if (drivers.length === 0) {
+    const closed = await prisma.ride.updateMany({
+      where: { id: ride.id, status: "SCHEDULED" },
+      data: { status: "NO_DRIVER", cancelledAt: now, cancelledBy: "SYSTEM" },
     });
+    if (closed.count > 0) broadcastRideStatus(await findRideOrThrow(ride.id));
+    return;
   }
 
-  return { ride, offeredCount: offeredDrivers.length };
+  // Same race-safe pattern as accept: only the first caller finds it SCHEDULED.
+  // requestedAt is reset to now so the driver gets the usual 60 s to accept.
+  let result: { count: number };
+  try {
+    result = await prisma.ride.updateMany({
+      where: { id: ride.id, status: { in: allowedFrom("REQUESTED") } },
+      data: {
+        status: "REQUESTED",
+        requestedAt: now,
+        offeredDriverIds: drivers.map((driver) => driver.id),
+      },
+    });
+  } catch (err) {
+    // The rider is already on another ride (one active ride per rider).
+    if (!isUniqueViolation(err)) throw err;
+    await prisma.ride.updateMany({
+      where: { id: ride.id, status: "SCHEDULED" },
+      data: {
+        status: "CANCELLED",
+        cancelledAt: now,
+        cancelledBy: "SYSTEM",
+        cancelReason: "You were already on another ride at the scheduled time",
+      },
+    });
+    broadcastRideStatus(await findRideOrThrow(ride.id));
+    return;
+  }
+  if (result.count === 0) return; // someone else dispatched (or the rider cancelled) it
+
+  const updated = await findRideOrThrow(ride.id);
+  broadcastRideStatus(updated);
+  sendOffers(updated, drivers);
+}
+
+/** Dispatches every scheduled ride whose pickup time is near. Cheap when none are due. */
+export async function dispatchDueScheduledRides(now = new Date()) {
+  const due = await prisma.ride.findMany({
+    where: { status: "SCHEDULED", scheduledFor: { lte: dispatchCutoff(now) } },
+    orderBy: { scheduledFor: "asc" },
+    take: 10, // a handful per call keeps each request quick; the next poll gets the rest
+    select: {
+      id: true,
+      riderId: true,
+      pickupLat: true,
+      pickupLng: true,
+      vehicleType: true,
+      boostAmount: true,
+      scheduledFor: true,
+    },
+  });
+  for (const ride of due) await dispatchScheduledRide(ride);
+  return due.length;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -372,6 +513,7 @@ export async function rejectRide(rideId: string, driverUserId: string) {
 /** Open offers for a driver. The REST fallback for the "ride:offer" socket event. */
 export async function listOffers(driverUserId: string) {
   const profile = await findDriverProfileOrThrow(driverUserId);
+  await dispatchDueScheduledRides(); // a scheduled ride may have just become due
 
   const openRides = await prisma.ride.findMany({
     where: {
@@ -392,6 +534,7 @@ export async function listOffers(driverUserId: string) {
       distanceKm: true,
       durationMin: true,
       fare: true,
+      boostAmount: true,
       requestedAt: true,
     },
   });
@@ -446,6 +589,7 @@ export async function cancelRide(rideId: string, actor: Actor, reason?: string) 
   const updated = await findRideOrThrow(rideId);
   broadcastRideStatus(updated);
   // If it was still looking for a driver, remove the offer from drivers' screens.
+  // (A SCHEDULED ride was never offered, so there is nothing to remove.)
   if (ride.status === "REQUESTED") tellDriversOfferClosed(ride, "CANCELLED");
   return updated;
 }
@@ -459,6 +603,7 @@ export async function cancelRide(rideId: string, actor: Actor, reason?: string) 
  * driver, or a driver it is currently offered to.
  */
 export async function getRideFor(rideId: string, actor: Actor) {
+  await dispatchDueScheduledRides();
   await expireIfStale(rideId);
   const ride = await findRideOrThrow(rideId);
 
@@ -483,6 +628,7 @@ export async function getActiveRide(actor: Actor): Promise<RideWithRelations | n
 }
 
 async function getRiderActiveRide(riderId: string) {
+  await dispatchDueScheduledRides(); // their booked-for-later ride may be starting now
   let ride = await prisma.ride.findFirst({
     where: { riderId, status: { in: [...RIDER_ACTIVE_STATUSES] } },
     orderBy: { requestedAt: "desc" },
@@ -654,4 +800,55 @@ export async function getEarnings(driverUserId: string, range: EarningsRange) {
     ratingAvg: profile.ratingAvg,
     ratingCount: profile.ratingCount,
   };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 9. Rider's live location and the driver's reviews
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The rider's phone sends its GPS position every few seconds while waiting for
+ * pickup. We save it on the ride (so a refresh or the polling fallback still
+ * shows it) and then announce it to the ride room, so the driver's map moves.
+ * Same rule as every other change: write to the DB first, then emit.
+ */
+export async function updateRiderLocation(rideId: string, riderId: string, point: PointInput) {
+  const now = new Date();
+  const result = await prisma.ride.updateMany({
+    where: { id: rideId, riderId, status: { in: ["ACCEPTED", "ARRIVED"] } },
+    data: { riderLat: point.lat, riderLng: point.lng, riderLocationAt: now },
+  });
+  if (result.count === 0) {
+    throw new AppError("INVALID_TRANSITION", "Location is shared only while waiting for pickup");
+  }
+  void emitToRooms([rooms.ride(rideId)], "rider:location", {
+    rideId,
+    lat: point.lat,
+    lng: point.lng,
+    at: now.toISOString(),
+  });
+}
+
+/** The latest reviews of this ride's driver, for the rider to see while they wait. */
+export async function getDriverReviews(rideId: string, riderId: string) {
+  const ride = await prisma.ride.findUnique({
+    where: { id: rideId },
+    select: { riderId: true, driverId: true },
+  });
+  if (!ride || ride.riderId !== riderId) throw new AppError("NOT_FOUND", "Ride not found");
+  if (!ride.driverId) return [];
+
+  const reviews = await prisma.rating.findMany({
+    where: { driverId: ride.driverId },
+    orderBy: { createdAt: "desc" },
+    take: DRIVER_REVIEWS_SHOWN,
+    // Only the first name of the reviewer: enough to feel real, not a privacy leak.
+    select: { score: true, comment: true, createdAt: true, rider: { select: { name: true } } },
+  });
+  return reviews.map((review) => ({
+    score: review.score,
+    comment: review.comment,
+    createdAt: review.createdAt,
+    riderFirstName: review.rider.name.split(" ")[0],
+  }));
 }

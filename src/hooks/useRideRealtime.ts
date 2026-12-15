@@ -43,5 +43,19 @@ export function useRideRealtime(rideId: string, joinRoom: boolean) {
   );
   useSocketEvent("driver:location", onLocation);
 
+  // The rider's position while waiting for pickup (the driver's map shows it).
+  const onRiderLocation = useCallback(
+    (p: ServerEvents["rider:location"]) => {
+      if (p.rideId !== rideId) return;
+      queryClient.setQueryData<RideView>(rideKey(rideId), (old) =>
+        old
+          ? { ...old, rider: { ...old.rider, location: { lat: p.lat, lng: p.lng, at: p.at } } }
+          : old,
+      );
+    },
+    [queryClient, rideId],
+  );
+  useSocketEvent("rider:location", onRiderLocation);
+
   return { live: connected };
 }

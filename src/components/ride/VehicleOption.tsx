@@ -9,10 +9,12 @@ const VEHICLES = {
 
 export function VehicleOption({
   option,
+  boostPaise = 0,
   selected,
   onSelect,
 }: {
   option: FareOption;
+  boostPaise?: number;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -34,9 +36,10 @@ export function VehicleOption({
           {option.nearbyDrivers > 0
             ? `${option.nearbyDrivers} nearby`
             : "no drivers nearby right now"}
+          {option.nearbyRating != null && ` · ★ ${option.nearbyRating.toFixed(1)} avg`}
         </span>
       </span>
-      <span className="text-base font-bold text-ink">{formatINR(option.fare)}</span>
+      <span className="text-base font-bold text-ink">{formatINR(option.fare + boostPaise)}</span>
     </button>
   );
 }

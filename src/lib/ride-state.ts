@@ -3,6 +3,7 @@ import type { RideStatus } from "@/generated/prisma/enums";
 // The ride lifecycle as data. Every status change in the API is checked against
 // this table (see docs/ARCHITECTURE.md section 3).
 export const ALLOWED: Record<RideStatus, RideStatus[]> = {
+  SCHEDULED: ["REQUESTED", "CANCELLED", "NO_DRIVER"],
   REQUESTED: ["ACCEPTED", "CANCELLED", "NO_DRIVER"],
   ACCEPTED: ["ARRIVED", "CANCELLED"],
   ARRIVED: ["STARTED", "CANCELLED"],
@@ -27,6 +28,6 @@ export function isTerminal(status: RideStatus): boolean {
 
 /** Who may cancel, and from which statuses. */
 export const CANCELLABLE_BY = {
-  RIDER: ["REQUESTED", "ACCEPTED", "ARRIVED"],
+  RIDER: ["SCHEDULED", "REQUESTED", "ACCEPTED", "ARRIVED"],
   DRIVER: ["ACCEPTED", "ARRIVED"],
 } as const satisfies Record<"RIDER" | "DRIVER", RideStatus[]>;

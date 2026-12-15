@@ -18,7 +18,11 @@ export type CandidateDriver = {
   lng: number | null;
 };
 
-export type RankedDriver = CandidateDriver & { lat: number; lng: number; distanceKm: number };
+export type RankedDriver<T extends CandidateDriver = CandidateDriver> = T & {
+  lat: number;
+  lng: number;
+  distanceKm: number;
+};
 
 /** ~0.05° latitude ≈ 5.5 km: a cheap box filter before the exact Haversine check. */
 export function boundingBox(center: LatLng, radiusKm: number) {
@@ -33,15 +37,13 @@ export function boundingBox(center: LatLng, radiusKm: number) {
 }
 
 /** Pure step: keep drivers within the radius, nearest first. */
-export function rankByDistance(
+export function rankByDistance<T extends CandidateDriver>(
   pickup: LatLng,
-  drivers: CandidateDriver[],
+  drivers: T[],
   radiusKm = MATCH_RADIUS_KM,
-): RankedDriver[] {
+): RankedDriver<T>[] {
   return drivers
-    .filter(
-      (d): d is CandidateDriver & { lat: number; lng: number } => d.lat !== null && d.lng !== null,
-    )
+    .filter((d): d is T & { lat: number; lng: number } => d.lat !== null && d.lng !== null)
     .map((d) => ({ ...d, distanceKm: haversineKm(pickup, d) }))
     .filter((d) => d.distanceKm <= radiusKm)
     .sort((a, b) => a.distanceKm - b.distanceKm);
@@ -68,7 +70,16 @@ export async function findCandidateDrivers(
       user: { isActive: true },
       rides: { none: { status: { in: [...ACTIVE_RIDE_STATUSES] } } },
     },
-    select: { id: true, userId: true, vehicleType: true, lat: true, lng: true },
+    // Ratings ride along so the booking screen can show "nearby drivers ★4.6".
+    select: {
+      id: true,
+      userId: true,
+      vehicleType: true,
+      lat: true,
+      lng: true,
+      ratingAvg: true,
+      ratingCount: true,
+    },
   });
 }
 

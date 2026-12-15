@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { RegisterSchema } from "./auth";
 
-const valid = { name: "Riya", email: "Riya@Example.com ", password: "secret123", role: "RIDER" };
+const valid = {
+  name: "Riya",
+  email: "Riya@Example.com ",
+  password: "secret123",
+  phone: "9876543210",
+  role: "RIDER",
+};
 
 describe("RegisterSchema", () => {
   it("normalizes email and defaults role", () => {
@@ -14,10 +20,11 @@ describe("RegisterSchema", () => {
     expect(RegisterSchema.safeParse({ ...valid, role: "ADMIN" }).success).toBe(false);
   });
 
-  it("validates Indian mobile numbers and treats empty as missing", () => {
+  it("requires a valid Indian mobile number", () => {
     expect(RegisterSchema.safeParse({ ...valid, phone: "12345" }).success).toBe(false);
-    expect(RegisterSchema.parse({ ...valid, phone: "9876543210" }).phone).toBe("9876543210");
-    expect(RegisterSchema.parse({ ...valid, phone: "" }).phone).toBeUndefined();
+    expect(RegisterSchema.parse({ ...valid, phone: " 9876543210 " }).phone).toBe("9876543210");
+    expect(RegisterSchema.safeParse({ ...valid, phone: "" }).success).toBe(false);
+    expect(RegisterSchema.safeParse({ ...valid, phone: undefined }).success).toBe(false);
   });
 
   it("enforces password length 8..72", () => {

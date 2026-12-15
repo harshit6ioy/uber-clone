@@ -87,12 +87,13 @@ export function RegisterForm() {
           error={fieldErrors.email}
         />
         <Input
-          label="Mobile number (optional)"
+          label="Mobile number"
           name="phone"
           type="tel"
           inputMode="numeric"
           placeholder="98XXXXXXXX"
           autoComplete="tel-national"
+          required
           error={fieldErrors.phone}
         />
         <Input

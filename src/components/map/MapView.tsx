@@ -28,6 +28,14 @@ const DRIVER_ICON = L.divIcon({
   iconAnchor: [20, 20],
 });
 
+// The rider waiting for pickup: a blue "you are here" dot.
+const RIDER_ICON = L.divIcon({
+  className: "",
+  html: `<div style="background:var(--info)" class="h-5 w-5 rounded-full border-[3px] border-white shadow-lg ring-4 ring-[color:var(--info-soft)]"></div>`,
+  iconSize: [20, 20],
+  iconAnchor: [10, 10],
+});
+
 // Route = dark casing under a yellow line, like a highlighted road. Readable on
 // both the light map and the inverted dark map.
 const ROUTE_CASING = { color: "#16140f", weight: 9, opacity: 0.55 };
@@ -37,6 +45,8 @@ export type MapViewProps = {
   pickup?: LatLng | null;
   drop?: LatLng | null;
   driver?: LatLng | null;
+  /** The rider's live position while they wait for pickup. */
+  rider?: LatLng | null;
   route?: RouteGeometry | null;
   onMapClick?: (point: LatLng) => void;
   /** When set, the pickup and drop pins can be dragged to fine-tune them. */
@@ -87,6 +97,7 @@ export default function MapView({
   pickup,
   drop,
   driver,
+  rider,
   route,
   onMapClick,
   onPinDrag,
@@ -129,6 +140,7 @@ export default function MapView({
           title={onPinDrag ? "Drag to move drop" : undefined}
         />
       )}
+      {rider && <Marker position={[rider.lat, rider.lng]} icon={RIDER_ICON} title="Rider" />}
       {driver && <Marker position={[driver.lat, driver.lng]} icon={DRIVER_ICON} />}
       <ClickHandler onMapClick={onMapClick} />
       <FitToContent points={points} />

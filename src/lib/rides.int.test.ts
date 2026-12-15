@@ -24,6 +24,8 @@ const rides = await import("@/lib/rides");
 const TAG = `itest-${Date.now()}`;
 const pickup = { lat: 28.6315, lng: 77.2167, address: "Connaught Place" };
 const drop = { lat: 28.6129, lng: 77.2295, address: "India Gate" };
+const trip = { pickup, drop, vehicleType: "CAR" as const, boostRupees: 0 };
+const PHONE = "9876500099"; // riders need a phone number to book
 
 let riderId = "";
 const drivers: { userId: string; profileId: string }[] = [];
@@ -66,15 +68,21 @@ describe.skipIf(!runDb)("rides (database)", () => {
         create: { vehicleType: t, baseFare: 2000, perKm: 600, perMin: 50, minFare: 3000 },
       });
     }
-    riderId = (await prisma.user.create({ data: { name: "Rider", email: `${TAG}-r@test.dev` } }))
-      .id;
+    riderId = (
+      await prisma.user.create({
+        data: { name: "Rider", email: `${TAG}-r@test.dev`, phone: PHONE },
+      })
+    ).id;
     drivers.push(await makeDriver(1), await makeDriver(2));
   });
 
   beforeEach(async () => {
     // Start each test with no active rides for our test users.
     await prisma.ride.updateMany({
-      where: { riderId, status: { in: ["REQUESTED", "ACCEPTED", "ARRIVED", "STARTED"] } },
+      where: {
+        riderId,
+        status: { in: ["SCHEDULED", "REQUESTED", "ACCEPTED", "ARRIVED", "STARTED"] },
+      },
       data: { status: "CANCELLED" },
     });
     await prisma.driverProfile.updateMany({
@@ -93,11 +101,7 @@ describe.skipIf(!runDb)("rides (database)", () => {
   });
 
   it("offers the ride to nearby drivers with a server-side fare", async () => {
-    const { ride, offeredCount } = await rides.createRide(riderId, {
-      pickup,
-      drop,
-      vehicleType: "CAR",
-    });
+    const { ride, offeredCount } = await rides.createRide(riderId, trip);
     expect(offeredCount).toBe(2);
     expect(ride.status).toBe("REQUESTED");
     expect(ride.fare).toBe(12500); // 5000 + 1400×4.7 + 150×6 = 12480 paise → rounded up to ₹125
@@ -105,7 +109,7 @@ describe.skipIf(!runDb)("rides (database)", () => {
   });
 
   it("lets exactly one of two racing drivers accept", async () => {
-    const { ride } = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    const { ride } = await rides.createRide(riderId, trip);
     const results = await Promise.allSettled(
       drivers.map((d) => rides.acceptRide(ride.id, d.userId)),
     );
@@ -117,16 +121,14 @@ describe.skipIf(!runDb)("rides (database)", () => {
   });
 
   it("refuses a second active ride for the same rider", async () => {
-    await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
-    await expect(
-      rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" }),
-    ).rejects.toMatchObject({
+    await rides.createRide(riderId, trip);
+    await expect(rides.createRide(riderId, trip)).rejects.toMatchObject({
       code: "ACTIVE_RIDE_EXISTS",
     });
   });
 
   it("becomes NO_DRIVER once every offered driver rejects", async () => {
-    const { ride } = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    const { ride } = await rides.createRide(riderId, trip);
     await rides.rejectRide(ride.id, drivers[0].userId);
     expect((await prisma.ride.findUnique({ where: { id: ride.id } }))?.status).toBe("REQUESTED");
     await rides.rejectRide(ride.id, drivers[1].userId);
@@ -136,7 +138,7 @@ describe.skipIf(!runDb)("rides (database)", () => {
   });
 
   it("expires stale requests lazily and blocks late accepts", async () => {
-    const { ride } = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    const { ride } = await rides.createRide(riderId, trip);
     await prisma.ride.update({
       where: { id: ride.id },
       data: { requestedAt: new Date(Date.now() - 61_000) },
@@ -148,7 +150,7 @@ describe.skipIf(!runDb)("rides (database)", () => {
   });
 
   it("applies cancel rules for rider and driver", async () => {
-    const { ride } = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    const { ride } = await rides.createRide(riderId, trip);
     // An offered (not assigned) driver can't cancel.
     await expect(
       rides.cancelRide(ride.id, { id: drivers[0].userId, role: "DRIVER" }),
@@ -176,23 +178,19 @@ describe.skipIf(!runDb)("rides (database)", () => {
       where: { id: { in: drivers.map((d) => d.profileId) } },
       data: { isOnline: false },
     });
-    const { ride, offeredCount } = await rides.createRide(riderId, {
-      pickup,
-      drop,
-      vehicleType: "CAR",
-    });
+    const { ride, offeredCount } = await rides.createRide(riderId, trip);
     expect(offeredCount).toBe(0);
     expect(ride.status).toBe("NO_DRIVER");
   });
 
   it("does not offer rides to a driver who is already on a trip", async () => {
-    const first = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    const first = await rides.createRide(riderId, trip);
     await rides.acceptRide(first.ride.id, drivers[0].userId);
     const otherRider = await prisma.user.create({
-      data: { name: "R2", email: `${TAG}-r2@test.dev` },
+      data: { name: "R2", email: `${TAG}-r2@test.dev`, phone: PHONE },
     });
     try {
-      const second = await rides.createRide(otherRider.id, { pickup, drop, vehicleType: "CAR" });
+      const second = await rides.createRide(otherRider.id, trip);
       expect(second.ride.offeredDriverIds).toEqual([drivers[1].profileId]);
     } finally {
       await prisma.ride.deleteMany({ where: { riderId: otherRider.id } });
@@ -201,7 +199,7 @@ describe.skipIf(!runDb)("rides (database)", () => {
   });
 
   it("runs a full trip: arrived → OTP start → complete → rating → earnings", async () => {
-    const { ride } = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    const { ride } = await rides.createRide(riderId, trip);
     const [me, other] = drivers;
     await rides.acceptRide(ride.id, me.userId);
 
@@ -253,7 +251,7 @@ describe.skipIf(!runDb)("rides (database)", () => {
   });
 
   it("only lets the rider rate a completed ride", async () => {
-    const { ride } = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    const { ride } = await rides.createRide(riderId, trip);
     await rides.acceptRide(ride.id, drivers[0].userId);
     await expect(rides.rateRide(ride.id, riderId, { score: 5 })).rejects.toMatchObject({
       code: "INVALID_TRANSITION",
@@ -264,7 +262,7 @@ describe.skipIf(!runDb)("rides (database)", () => {
   });
 
   it("locks OTP attempts after too many wrong codes", async () => {
-    const { ride } = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
+    const { ride } = await rides.createRide(riderId, trip);
     await rides.acceptRide(ride.id, drivers[0].userId);
     await rides.markArrived(ride.id, drivers[0].userId);
     const wrong = ride.otp === "0000" ? "1111" : "0000";
@@ -281,9 +279,9 @@ describe.skipIf(!runDb)("rides (database)", () => {
 
   it("database allows only one active ride per rider, even for simultaneous requests", async () => {
     const results = await Promise.allSettled([
-      rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" }),
-      rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" }),
-      rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" }),
+      rides.createRide(riderId, trip),
+      rides.createRide(riderId, trip),
+      rides.createRide(riderId, trip),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     for (const r of results.filter((r) => r.status === "rejected") as PromiseRejectedResult[]) {
@@ -297,10 +295,12 @@ describe.skipIf(!runDb)("rides (database)", () => {
   });
 
   it("database refuses a driver accepting two rides at the same instant", async () => {
-    const other = await prisma.user.create({ data: { name: "R3", email: `${TAG}-r3@test.dev` } });
+    const other = await prisma.user.create({
+      data: { name: "R3", email: `${TAG}-r3@test.dev`, phone: PHONE },
+    });
     try {
-      const a = await rides.createRide(riderId, { pickup, drop, vehicleType: "CAR" });
-      const b = await rides.createRide(other.id, { pickup, drop, vehicleType: "CAR" });
+      const a = await rides.createRide(riderId, trip);
+      const b = await rides.createRide(other.id, trip);
       const results = await Promise.allSettled([
         rides.acceptRide(a.ride.id, drivers[0].userId),
         rides.acceptRide(b.ride.id, drivers[0].userId),
@@ -312,5 +312,104 @@ describe.skipIf(!runDb)("rides (database)", () => {
       await prisma.ride.deleteMany({ where: { riderId: other.id } });
       await prisma.user.delete({ where: { id: other.id } });
     }
+  });
+
+  it("refuses to book without a phone number", async () => {
+    const noPhone = await prisma.user.create({
+      data: { name: "No Phone", email: `${TAG}-np@test.dev` },
+    });
+    try {
+      await expect(rides.createRide(noPhone.id, trip)).rejects.toMatchObject({
+        code: "PHONE_REQUIRED",
+      });
+    } finally {
+      await prisma.user.delete({ where: { id: noPhone.id } });
+    }
+  });
+
+  it("adds the fare boost to the fare and shows it in the offer", async () => {
+    const { ride } = await rides.createRide(riderId, { ...trip, boostRupees: 20 });
+    expect(ride.boostAmount).toBe(2000);
+    expect(ride.fare).toBe(12500 + 2000);
+    const offers = await rides.listOffers(drivers[0].userId);
+    expect(offers.find((o) => o.rideId === ride.id)).toMatchObject({
+      fare: 14500,
+      boostAmount: 2000,
+    });
+  });
+
+  it("keeps a scheduled ride away from drivers until it is due", async () => {
+    const later = new Date(Date.now() + 2 * 60 * 60_000);
+    const { ride, offeredCount } = await rides.createRide(riderId, {
+      ...trip,
+      scheduledFor: later,
+    });
+    expect(ride.status).toBe("SCHEDULED");
+    expect(offeredCount).toBe(0);
+    // A scheduled ride doesn't block riding now.
+    const now = await rides.createRide(riderId, trip);
+    await rides.cancelRide(now.ride.id, { id: riderId, role: "RIDER" });
+
+    let offers = await rides.listOffers(drivers[0].userId);
+    expect(offers.some((o) => o.rideId === ride.id)).toBe(false);
+
+    // Pickup is now 5 minutes away: the next offers poll dispatches it.
+    await prisma.ride.update({
+      where: { id: ride.id },
+      data: { scheduledFor: new Date(Date.now() + 5 * 60_000) },
+    });
+    offers = await rides.listOffers(drivers[0].userId);
+    expect(offers.some((o) => o.rideId === ride.id)).toBe(true);
+    const dispatched = await prisma.ride.findUniqueOrThrow({ where: { id: ride.id } });
+    expect(dispatched.status).toBe("REQUESTED");
+    expect(dispatched.offeredDriverIds.length).toBe(2);
+    await rides.acceptRide(ride.id, drivers[0].userId);
+  });
+
+  it("closes a scheduled ride as NO_DRIVER if nobody was online in time", async () => {
+    const { ride } = await rides.createRide(riderId, {
+      ...trip,
+      scheduledFor: new Date(Date.now() + 2 * 60 * 60_000),
+    });
+    await prisma.ride.update({
+      where: { id: ride.id },
+      data: { scheduledFor: new Date(Date.now() - 60 * 60_000) },
+    });
+    await rides.dispatchDueScheduledRides();
+    expect((await prisma.ride.findUniqueOrThrow({ where: { id: ride.id } })).status).toBe(
+      "NO_DRIVER",
+    );
+  });
+
+  it("lets the rider share their location only while waiting for pickup", async () => {
+    const { ride } = await rides.createRide(riderId, trip);
+    const point = { lat: 28.632, lng: 77.217 };
+    await expect(rides.updateRiderLocation(ride.id, riderId, point)).rejects.toMatchObject({
+      code: "INVALID_TRANSITION",
+    });
+    await rides.acceptRide(ride.id, drivers[0].userId);
+    await rides.updateRiderLocation(ride.id, riderId, point);
+    const saved = await prisma.ride.findUniqueOrThrow({ where: { id: ride.id } });
+    expect(saved).toMatchObject({ riderLat: 28.632, riderLng: 77.217 });
+    // Someone else can't move this rider's pin.
+    await expect(
+      rides.updateRiderLocation(ride.id, drivers[0].userId, point),
+    ).rejects.toMatchObject({ code: "INVALID_TRANSITION" });
+  });
+
+  it("shows the rider the assigned driver's latest reviews", async () => {
+    const { ride } = await rides.createRide(riderId, trip);
+    expect(await rides.getDriverReviews(ride.id, riderId)).toEqual([]);
+    await rides.acceptRide(ride.id, drivers[1].userId);
+    await prisma.ride.update({ where: { id: ride.id }, data: { status: "COMPLETED" } });
+    await rides.rateRide(ride.id, riderId, { score: 5, comment: "Smooth ride" });
+
+    const next = await rides.createRide(riderId, trip);
+    await rides.acceptRide(next.ride.id, drivers[1].userId);
+    const reviews = await rides.getDriverReviews(next.ride.id, riderId);
+    expect(reviews[0]).toMatchObject({ score: 5, comment: "Smooth ride", riderFirstName: "Rider" });
+    await expect(rides.getDriverReviews(next.ride.id, drivers[0].userId)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 });

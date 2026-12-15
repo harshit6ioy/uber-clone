@@ -14,6 +14,7 @@ type Page = { items: RideView[]; page: number; limit: number; total: number };
 const PAGE_SIZE = 10;
 
 const BADGE: Record<RideView["status"], { label: string; className: string }> = {
+  SCHEDULED: { label: "Scheduled", className: "bg-brand-soft text-brand-ink" },
   REQUESTED: { label: "Searching", className: "bg-warn-soft text-warn" },
   ACCEPTED: { label: "In progress", className: "bg-info-soft text-info" },
   ARRIVED: { label: "In progress", className: "bg-info-soft text-info" },

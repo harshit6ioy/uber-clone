@@ -8,6 +8,7 @@ import { ZodError } from "zod";
 export const ERROR_STATUS = {
   VALIDATION_ERROR: 400,
   INVALID_OTP: 400,
+  PHONE_REQUIRED: 400,
   UNAUTHENTICATED: 401,
   FORBIDDEN: 403,
   NOT_FOUND: 404,

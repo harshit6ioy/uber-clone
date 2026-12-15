@@ -1,19 +1,24 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LazyMap } from "@/components/map/LazyMap";
+import { BoostPicker } from "@/components/ride/BoostPicker";
+import { PhoneForm } from "@/components/ride/PhoneForm";
 import { PlaceField, type Place } from "@/components/ride/PlaceField";
+import { UpcomingRides, UPCOMING_KEY } from "@/components/ride/UpcomingRides";
 import { VehicleOption } from "@/components/ride/VehicleOption";
+import { WhenPicker } from "@/components/ride/WhenPicker";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import type { VehicleType } from "@/generated/prisma/enums";
 import { useFareEstimate } from "@/hooks/useFareEstimate";
 import { useGeolocation } from "@/hooks/useGeolocation";
+import { ME_KEY, useMe } from "@/hooks/useMe";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { LOCATION_ACCURACY_WARN_M } from "@/lib/constants";
-import { formatDistance, formatDuration } from "@/lib/format";
+import { formatDistance, formatDuration, formatINR } from "@/lib/format";
 import type { LatLng } from "@/lib/haversine";
 
 type Field = "pickup" | "drop";
@@ -36,7 +41,13 @@ export function BookRide() {
   const [vehicle, setVehicle] = useState<VehicleType>("AUTO");
   // Set when "use my location" came back imprecise (Wi-Fi/IP based), in metres.
   const [roughPickupM, setRoughPickupM] = useState<number | null>(null);
+  const [boostRupees, setBoostRupees] = useState(0);
+  // "" = ride now; otherwise the pickup time from the datetime-local input.
+  const [scheduleAt, setScheduleAt] = useState("");
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const me = useMe();
+  const needsPhone = me.data != null && !me.data.phone;
   const geo = useGeolocation();
   const estimate = useFareEstimate(pickup, drop);
 
@@ -55,10 +66,23 @@ export function BookRide() {
     mutationFn: () =>
       apiFetch<{ ride: { id: string } }>("/api/rides", {
         method: "POST",
-        body: JSON.stringify({ pickup, drop, vehicleType: vehicle }),
+        body: JSON.stringify({
+          pickup,
+          drop,
+          vehicleType: vehicle,
+          boostRupees,
+          // The input holds local time; toISOString() sends it with the time zone.
+          scheduledFor: scheduleAt ? new Date(scheduleAt).toISOString() : undefined,
+        }),
       }),
-    onSuccess: (d) => router.push(`/rider/ride/${d.ride.id}`),
+    onSuccess: (d) => {
+      if (scheduleAt) void queryClient.invalidateQueries({ queryKey: UPCOMING_KEY });
+      router.push(`/rider/ride/${d.ride.id}`);
+    },
     onError: (err) => {
+      if (err instanceof ApiClientError && err.code === "PHONE_REQUIRED") {
+        void queryClient.invalidateQueries({ queryKey: ME_KEY }); // shows the phone form
+      }
       // The server says "you already have a ride" and tells us its id: go there.
       const details = (err as ApiClientError).details as { rideId?: string } | undefined;
       if (err instanceof ApiClientError && err.code === "ACTIVE_RIDE_EXISTS" && details?.rideId) {
@@ -104,6 +128,8 @@ export function BookRide() {
       setActive("pickup");
     }
   }
+
+  const selectedOption = estimate.data?.options.find((o) => o.vehicleType === vehicle);
 
   function swap() {
     setPickup(drop);
@@ -201,27 +227,38 @@ export function BookRide() {
                 <VehicleOption
                   key={o.vehicleType}
                   option={o}
+                  boostPaise={boostRupees * 100}
                   selected={vehicle === o.vehicleType}
                   onSelect={() => setVehicle(o.vehicleType)}
                 />
               ))}
             </div>
+            <BoostPicker value={boostRupees} onChange={setBoostRupees} />
+            <WhenPicker value={scheduleAt} onChange={setScheduleAt} />
             {request.isError && <Alert>{request.error.message}</Alert>}
-            <Button
-              className="w-full"
-              loading={request.isPending}
-              onClick={() => request.mutate()}
-              disabled={
-                pickup.address === "Finding address…" || drop.address === "Finding address…"
-              }
-            >
-              Request {vehicle.toLowerCase()}
-            </Button>
+            {needsPhone ? (
+              <PhoneForm />
+            ) : (
+              <Button
+                className="w-full"
+                loading={request.isPending}
+                onClick={() => request.mutate()}
+                disabled={
+                  pickup.address === "Finding address…" ||
+                  drop.address === "Finding address…" ||
+                  !selectedOption
+                }
+              >
+                {scheduleAt ? "Schedule" : "Request"} {vehicle.toLowerCase()}
+                {selectedOption && ` · ${formatINR(selectedOption.fare + boostRupees * 100)}`}
+              </Button>
+            )}
             <p className="text-center text-xs text-muted">
               Fares are calculated on the server. Cash payment.
             </p>
           </section>
         )}
+        <UpcomingRides />
       </aside>
     </div>
   );
