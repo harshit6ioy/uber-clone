@@ -2,14 +2,13 @@
 // All money values are integer paise (₹1 = 100 paise).
 
 generator client {
-  provider        = "prisma-client"
-  output          = "../src/generated/prisma"
+  provider        = "prisma-client-js"
   previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
-  // Connection URL lives in prisma.config.ts (Prisma 7).
+  // Connection URL lives in prisma.config.js (Prisma 7).
 }
 
 enum Role {

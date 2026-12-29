@@ -1,0 +1,12 @@
+import { RideHistory } from "@/components/history/RideHistory";
+
+export const metadata = { title: "My trips · RideX" };
+
+export default function DriverHistory() {
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      <h1 className="text-2xl font-bold text-ink">My trips</h1>
+      <RideHistory role="driver" />
+    </div>
+  );
+}

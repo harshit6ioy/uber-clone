@@ -104,8 +104,10 @@ step "7/8 Install, set up the database, build (5-10 minutes on a small server)"
 npm ci
 npx prisma migrate deploy
 npx prisma db seed
-# Bigger Node heap (swap backs it) and no type check on the server (CI does it).
-NODE_OPTIONS="--max-old-space-size=3072" RIDEX_SKIP_TYPECHECK=1 npm run build
+# Bigger Node heap for the build (swap backs it).
+NODE_OPTIONS="--max-old-space-size=3072" npm run build
+# PM2 remembers an app's old start command on reload, so register the socket server afresh.
+pm2 delete ridex-socket >/dev/null 2>&1 || true
 pm2 startOrReload deploy/aws/ecosystem.config.cjs --update-env
 pm2 save
 sudo env PATH="$PATH" pm2 startup systemd -u "$(whoami)" --hp "$HOME" >/dev/null

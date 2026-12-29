@@ -1,0 +1,118 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { signIn } from "next-auth/react";
+import { useState } from "react";
+import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { ROLE_HOME } from "@/lib/roles";
+import { RegisterSchema } from "@/lib/validators/auth";
+
+const ROLE_OPTIONS = [
+  { value: "RIDER", title: "I want to ride", text: "Book bikes, autos and cars" },
+  { value: "DRIVER", title: "I want to drive", text: "Earn by accepting rides" },
+];
+
+export function RegisterForm() {
+  const router = useRouter();
+  const [role, setRole] = useState("RIDER");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    setError(null);
+    const form = Object.fromEntries(new FormData(e.currentTarget));
+    const parsed = RegisterSchema.safeParse({ ...form, role });
+    if (!parsed.success) {
+      // Same Zod schema as the server, so users see errors before submitting.
+      const flat = parsed.error.flatten().fieldErrors;
+      setFieldErrors(Object.fromEntries(Object.entries(flat).map(([k, v]) => [k, v?.[0]])));
+      return;
+    }
+    setFieldErrors({});
+    setLoading(true);
+    try {
+      await apiFetch("/api/auth/register", { method: "POST", body: JSON.stringify(parsed.data) });
+      const res = await signIn("credentials", {
+        email: parsed.data.email,
+        password: parsed.data.password,
+        redirect: false,
+      });
+      if (res?.error)
+        throw new Error("Account created, but automatic login failed. Please log in.");
+      router.replace(ROLE_HOME[role]);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError || err instanceof Error ? err.message : "Sign-up failed",
+      );
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+        {error && <Alert>{error}</Alert>}
+        <fieldset className="grid grid-cols-2 gap-3">
+          <legend className="sr-only">Account type</legend>
+          {ROLE_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              aria-pressed={role === o.value}
+              onClick={() => setRole(o.value)}
+              className={`rounded-xl border p-3 text-left transition ${role === o.value ? "border-ink bg-brand-soft ring-1 ring-ink" : "border-line-strong hover:bg-sunken"}`}
+            >
+              <span className="block text-sm font-semibold text-ink">{o.title}</span>
+              <span className="block text-xs text-muted">{o.text}</span>
+            </button>
+          ))}
+        </fieldset>
+        <Input label="Full name" name="name" autoComplete="name" error={fieldErrors.name} />
+        <Input
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          error={fieldErrors.email}
+        />
+        <Input
+          label="Mobile number"
+          name="phone"
+          type="tel"
+          inputMode="numeric"
+          placeholder="98XXXXXXXX"
+          autoComplete="tel-national"
+          required
+          error={fieldErrors.phone}
+        />
+        <Input
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          error={fieldErrors.password}
+        />
+        <Button type="submit" loading={loading} className="w-full">
+          {role === "DRIVER" ? "Create driver account" : "Create rider account"}
+        </Button>
+        {role === "DRIVER" && (
+          <p className="text-xs text-muted">
+            Next you&apos;ll add your vehicle. An admin approves drivers before they can go online.
+          </p>
+        )}
+      </form>
+      <p className="mt-6 text-center text-sm text-muted">
+        Already have an account?{" "}
+        <Link href="/login" className="font-semibold text-brand-ink hover:underline">
+          Log in
+        </Link>
+      </p>
+    </>
+  );
+}
