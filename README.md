@@ -8,17 +8,18 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 
 **Status:** all 9 build phases are done: auth with roles, map booking with real routes and fares, driver matching, live tracking over Socket.IO with a polling fallback, OTP start, ratings, earnings and an admin dashboard. Deploy guide: [docs/DEPLOY.md](docs/DEPLOY.md). Full design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Interview guide to the code: [docs/CODE_WALKTHROUGH.md](docs/CODE_WALKTHROUGH.md).
 
-| Live tracking | Trip complete and rating |
-|---|---|
+| Live tracking                                                                        | Trip complete and rating                                                          |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
 | ![Rider watching the driver approach on the map](docs/screenshots/live-tracking.jpg) | ![Rider fare summary and 4-star rating](docs/screenshots/rider-trip-complete.jpg) |
 
-| Admin overview | On a phone |
-|---|---|
+| Admin overview                                                                       | On a phone                                                                              |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
 | ![Admin dashboard with revenue and ride counts](docs/screenshots/admin-overview.jpg) | ![Rider booking, driver OTP entry and earnings on a phone](docs/screenshots/mobile.jpg) |
 
 ---
 
 ## Table of Contents
+
 1. [What You Will Build](#1-what-you-will-build)
 2. [Tech Stack (and Why)](#2-tech-stack-and-why)
 3. [What You Need Before Starting](#3-what-you-need-before-starting)
@@ -41,6 +42,7 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 ## 1. What You Will Build
 
 ### Rider
+
 - Sign up / login (email + password, Google)
 - Pick pickup and drop-off on a map (with address search)
 - See distance, ETA and fare for Bike / Auto / Car
@@ -52,6 +54,7 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 - Ride history and rating of the driver
 
 ### Driver
+
 - Sign up as driver, add vehicle details
 - Go **Online / Offline**
 - Receive a ride request, **Accept / Reject**
@@ -60,45 +63,47 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 - See earnings
 
 ### Admin (basic)
+
 - Approve drivers
 - View all rides and users
 
 ### Core "Uber" Features Covered
-| Feature | Included | How |
-|---|---|---|
-| Live map | Yes | Leaflet + OpenStreetMap |
-| Live driver tracking | Yes | Socket.IO |
-| Live rider location (until pickup) | Yes | REST every 5 s + Socket.IO announce |
-| Scheduled rides | Yes | `SCHEDULED` status, lazy dispatch 10 min before pickup |
-| Fare boost | Yes | +₹10/20/30, offered to more drivers |
-| Masked phone numbers | Yes | Shared only while the ride is active |
-| Nearby driver matching | Yes | Haversine distance |
-| Fare estimate | Yes | Base + per km + per min |
-| Ride state machine | Yes | Enum + validated transitions |
-| OTP ride start | Yes | 4-digit code |
-| Ratings | Yes | 1-5 stars |
-| Payments | Mock / Cash | Optional Stripe/Razorpay test mode |
+
+| Feature                            | Included    | How                                                    |
+| ---------------------------------- | ----------- | ------------------------------------------------------ |
+| Live map                           | Yes         | Leaflet + OpenStreetMap                                |
+| Live driver tracking               | Yes         | Socket.IO                                              |
+| Live rider location (until pickup) | Yes         | REST every 5 s + Socket.IO announce                    |
+| Scheduled rides                    | Yes         | `SCHEDULED` status, lazy dispatch 10 min before pickup |
+| Fare boost                         | Yes         | +₹10/20/30, offered to more drivers                    |
+| Masked phone numbers               | Yes         | Shared only while the ride is active                   |
+| Nearby driver matching             | Yes         | Haversine distance                                     |
+| Fare estimate                      | Yes         | Base + per km + per min                                |
+| Ride state machine                 | Yes         | Enum + validated transitions                           |
+| OTP ride start                     | Yes         | 4-digit code                                           |
+| Ratings                            | Yes         | 1-5 stars                                              |
+| Payments                           | Mock / Cash | Optional Stripe/Razorpay test mode                     |
 
 ---
 
 ## 2. Tech Stack (and Why)
 
-| Layer | Tool | Why it's fresher-friendly |
-|---|---|---|
-| Framework | **Next.js 14 (App Router) + TypeScript** | Frontend + backend in one project |
-| Styling | **Tailwind CSS** + a few colour tokens | Fast UI; light/dark theme by swapping CSS variables |
-| Maps | **Leaflet + react-leaflet + OpenStreetMap** | Free, **no credit card or API key** |
-| Routing / ETA | **OSRM public API** | Free route, distance, duration |
-| Address search | **Nominatim (OpenStreetMap)** | Free geocoding |
-| Database | **PostgreSQL (Neon / Supabase free tier)** | Relational, interview-standard |
-| ORM | **Prisma** | Easy schema, type-safe queries |
-| Auth | **NextAuth (Auth.js)** | Credentials + Google login built in |
-| Real-time | **Socket.IO** (small separate Node server) | Easy events, well known |
-| Validation | **Zod** | Simple request validation |
-| State / fetching | **TanStack Query** | Less boilerplate |
-| Deployment | AWS Lightsail (one server: Next.js + Socket.IO behind Caddy HTTPS), or Vercel + Render | Simple, no containers |
+| Layer            | Tool                                                                                   | Why it's fresher-friendly                           |
+| ---------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Framework        | **Next.js 16 (App Router) + JavaScript**                                               | Frontend + backend in one project                   |
+| Styling          | **Tailwind CSS** + a few colour tokens                                                 | Fast UI; light/dark theme by swapping CSS variables |
+| Maps             | **Leaflet + react-leaflet + OpenStreetMap**                                            | Free, **no credit card or API key**                 |
+| Routing / ETA    | **OSRM public API**                                                                    | Free route, distance, duration                      |
+| Address search   | **Nominatim (OpenStreetMap)**                                                          | Free geocoding                                      |
+| Database         | **PostgreSQL (Neon / Supabase free tier)**                                             | Relational, interview-standard                      |
+| ORM              | **Prisma**                                                                             | Easy schema, readable queries                       |
+| Auth             | **NextAuth (Auth.js)**                                                                 | Credentials + Google login built in                 |
+| Real-time        | **Socket.IO** (small separate Node server)                                             | Easy events, well known                             |
+| Validation       | **Zod**                                                                                | Simple request validation                           |
+| State / fetching | **TanStack Query**                                                                     | Less boilerplate                                    |
+| Deployment       | AWS Lightsail (one server: Next.js + Socket.IO behind Caddy HTTPS), or Vercel + Render | Simple, no containers                               |
 
-**Deliberately NOT used:** Redis, BullMQ, Kafka, Docker/K8s, microservices, Stripe Connect. Mention them in interviews as *future improvements* (see section 15).
+**Deliberately NOT used:** Redis, BullMQ, Kafka, Docker/K8s, microservices, Stripe Connect. Mention them in interviews as _future improvements_ (see section 15).
 
 > **Heads-up:** RideX deploys to one AWS Lightsail server where both Node processes run side by side under PM2. If you host on Vercel instead, note that Vercel can't keep WebSocket connections open, so the Socket.IO server must run as a separate small Node app (Render/Railway). Fallback if you want zero extra servers: **poll every 3 seconds** with `setInterval`/TanStack Query `refetchInterval`. It's less elegant but fully works for a demo.
 
@@ -107,20 +112,23 @@ This version is intentionally **Uber-like but simple**: every tool is free, begi
 ## 3. What You Need Before Starting
 
 ### Knowledge
-- JavaScript / TypeScript basics, React + hooks
+
+- JavaScript basics, React + hooks
 - Next.js basics (pages, route handlers)
 - SQL basics (tables, joins) and what an ORM does
 - REST APIs and JWT/session concept
 
 ### Accounts (all free)
-| Service | For |
-|---|---|
-| Neon or Supabase | PostgreSQL database |
-| Google Cloud Console | Google OAuth (optional) |
-| AWS (Lightsail) | One server for the app + Socket.IO (or Vercel + Render) |
-| GitHub | Code + CI |
+
+| Service              | For                                                     |
+| -------------------- | ------------------------------------------------------- |
+| Neon or Supabase     | PostgreSQL database                                     |
+| Google Cloud Console | Google OAuth (optional)                                 |
+| AWS (Lightsail)      | One server for the app + Socket.IO (or Vercel + Render) |
+| GitHub               | Code + CI                                               |
 
 ### Tools
+
 - Node.js 20+, Git, VS Code
 - Postman / Thunder Client for API testing
 
@@ -147,14 +155,15 @@ flowchart LR
 
 ### Components
 
-| Component | Responsibility |
-|---|---|
-| **Next.js app** | UI, authentication, REST API (rides, drivers, fare) |
-| **Socket.IO server** | Driver location pushes, ride offers, status updates |
-| **PostgreSQL** | Users, drivers, rides, ratings (single source of truth) |
-| **OSRM / Nominatim** | Route distance/time and address search |
+| Component            | Responsibility                                          |
+| -------------------- | ------------------------------------------------------- |
+| **Next.js app**      | UI, authentication, REST API (rides, drivers, fare)     |
+| **Socket.IO server** | Driver location pushes, ride offers, status updates     |
+| **PostgreSQL**       | Users, drivers, rides, ratings (single source of truth) |
+| **OSRM / Nominatim** | Route distance/time and address search                  |
 
 ### Design Decisions (say these in interviews)
+
 - **Monolith first:** one codebase is easier to build and debug; split services only when needed.
 - **DB as source of truth:** the driver's latest location is stored on the `DriverProfile` row (updated every ~5s). Simple, works well for hundreds of drivers.
 - **Server-side fare calculation:** never trust the fare sent by the client.
@@ -290,40 +299,42 @@ model PricingRule {
 
 ## 7. API Endpoints
 
-Use Next.js **Route Handlers** (`app/api/.../route.ts`) and validate input with **Zod**.
+Use Next.js **Route Handlers** (`app/api/.../route.js`) and validate input with **Zod**.
 
-| Method | Endpoint | Who | Purpose |
-|---|---|---|---|
-| POST | `/api/auth/register` | Public | Create rider/driver account |
-| POST | `/api/auth/[...nextauth]` | Public | Login (NextAuth) |
-| POST | `/api/fare/estimate` | Rider | Fare for all vehicle types |
-| POST | `/api/rides` | Rider | Request a ride |
-| GET | `/api/rides/:id` | Rider/Driver | Ride details |
-| GET | `/api/rides` | Rider/Driver | Ride history |
-| POST | `/api/rides/:id/cancel` | Rider | Cancel |
-| POST | `/api/rides/:id/rate` | Rider | Rate driver |
-| POST | `/api/driver/onboard` | Driver | Submit vehicle info |
-| PATCH | `/api/driver/status` | Driver | Online / Offline |
-| PATCH | `/api/driver/location` | Driver | Save location (fallback to socket) |
-| POST | `/api/rides/:id/accept` | Driver | Accept ride |
-| POST | `/api/rides/:id/arrived` | Driver | Mark arrived |
-| POST | `/api/rides/:id/start` | Driver | Start (OTP required) |
-| POST | `/api/rides/:id/complete` | Driver | Complete trip |
-| GET | `/api/admin/drivers` | Admin | Pending drivers |
-| PATCH | `/api/admin/drivers/:id` | Admin | Approve / reject |
+| Method | Endpoint                  | Who          | Purpose                            |
+| ------ | ------------------------- | ------------ | ---------------------------------- |
+| POST   | `/api/auth/register`      | Public       | Create rider/driver account        |
+| POST   | `/api/auth/[...nextauth]` | Public       | Login (NextAuth)                   |
+| POST   | `/api/fare/estimate`      | Rider        | Fare for all vehicle types         |
+| POST   | `/api/rides`              | Rider        | Request a ride                     |
+| GET    | `/api/rides/:id`          | Rider/Driver | Ride details                       |
+| GET    | `/api/rides`              | Rider/Driver | Ride history                       |
+| POST   | `/api/rides/:id/cancel`   | Rider        | Cancel                             |
+| POST   | `/api/rides/:id/rate`     | Rider        | Rate driver                        |
+| POST   | `/api/driver/onboard`     | Driver       | Submit vehicle info                |
+| PATCH  | `/api/driver/status`      | Driver       | Online / Offline                   |
+| PATCH  | `/api/driver/location`    | Driver       | Save location (fallback to socket) |
+| POST   | `/api/rides/:id/accept`   | Driver       | Accept ride                        |
+| POST   | `/api/rides/:id/arrived`  | Driver       | Mark arrived                       |
+| POST   | `/api/rides/:id/start`    | Driver       | Start (OTP required)               |
+| POST   | `/api/rides/:id/complete` | Driver       | Complete trip                      |
+| GET    | `/api/admin/drivers`      | Admin        | Pending drivers                    |
+| PATCH  | `/api/admin/drivers/:id`  | Admin        | Approve / reject                   |
 
 ### Response Format
+
 ```json
 { "success": true, "data": {}, "error": null }
 ```
 
 ### Important rule: accepting a ride safely
+
 Two drivers may tap Accept at the same time. Use a conditional update so only one wins:
 
-```ts
+```js
 const result = await prisma.ride.updateMany({
   where: { id: rideId, status: "REQUESTED", driverId: null },
-  data:  { status: "ACCEPTED", driverId },
+  data: { status: "ACCEPTED", driverId },
 });
 if (result.count === 0) return error("Ride already taken");
 ```
@@ -334,20 +345,22 @@ if (result.count === 0) return error("Ride already taken");
 
 ### Socket Events
 
-| Event | From → To | Payload |
-|---|---|---|
-| `driver:location` | Driver → Server | `{ lat, lng }` every ~5 s |
-| `driver:location` | Server → Rider | `{ rideId, lat, lng }` |
-| `ride:offer` | Server → Driver | `{ rideId, pickup, drop, fare }` |
-| `ride:accepted` | Server → Rider | driver + vehicle info |
-| `ride:status` | Server → Both | `{ rideId, status }` |
+| Event             | From → To       | Payload                          |
+| ----------------- | --------------- | -------------------------------- |
+| `driver:location` | Driver → Server | `{ lat, lng }` every ~5 s        |
+| `driver:location` | Server → Rider  | `{ rideId, lat, lng }`           |
+| `ride:offer`      | Server → Driver | `{ rideId, pickup, drop, fare }` |
+| `ride:accepted`   | Server → Rider  | driver + vehicle info            |
+| `ride:status`     | Server → Both   | `{ rideId, status }`             |
 
 ### Rooms
+
 - `user:{userId}`: private messages
 - `ride:{rideId}`: rider + assigned driver
 
 ### Driver-side location (browser)
-```ts
+
+```js
 navigator.geolocation.watchPosition((pos) => {
   socket.emit("driver:location", {
     lat: pos.coords.latitude,
@@ -355,6 +368,7 @@ navigator.geolocation.watchPosition((pos) => {
   });
 });
 ```
+
 > Testing tip: use Chrome DevTools → Sensors to fake GPS, and a small **driver simulator script** that moves a dot along a route.
 
 ---
@@ -373,14 +387,15 @@ No Redis needed. Use the **Haversine formula** on online, approved drivers.
 6. If nobody accepts in 60 s -> status = NO_DRIVER
 ```
 
-```ts
-export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
-  const toRad = (d: number) => (d * Math.PI) / 180;
+```js
+export function haversineKm(lat1, lon1, lat2, lon2) {
+  const toRad = (d) => (d * Math.PI) / 180;
   const R = 6371;
   const dLat = toRad(lat2 - lat1);
   const dLon = toRad(lon2 - lon1);
-  const a = Math.sin(dLat / 2) ** 2 +
-            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 ```
@@ -394,10 +409,10 @@ fare = max(minFare, baseFare + perKm * distanceKm + perMin * durationMin)
 ```
 
 | Vehicle | Base | Per km | Per min | Min fare |
-|---|---|---|---|---|
-| Bike | 20 | 6 | 0.5 | 30 |
-| Auto | 30 | 10 | 1 | 50 |
-| Car | 50 | 14 | 1.5 | 90 |
+| ------- | ---- | ------ | ------- | -------- |
+| Bike    | 20   | 6      | 0.5     | 30       |
+| Auto    | 30   | 10     | 1       | 50       |
+| Car     | 50   | 14     | 1.5     | 90       |
 
 - Distance and duration come from **OSRM**.
 - Store pricing in the `PricingRule` table so it's editable.
@@ -411,9 +426,9 @@ fare = max(minFare, baseFare + perKm * distanceKm + perMin * durationMin)
 ridex/
 ├── prisma/
 │   ├── schema.prisma
-│   └── seed.ts                  # pricing rules + admin user
+│   └── seed.js                  # pricing rules + admin user
 ├── socket-server/               # separate small Node app
-│   ├── index.ts
+│   ├── index.js
 │   └── package.json
 ├── src/
 │   ├── app/
@@ -428,15 +443,14 @@ ridex/
 │   │   ├── ride/ (VehicleCard, FareCard, RideStatusBar)
 │   │   └── ui/
 │   ├── lib/
-│   │   ├── prisma.ts
-│   │   ├── auth.ts
-│   │   ├── osrm.ts              # route helper
-│   │   ├── geocode.ts           # Nominatim helper
-│   │   ├── fare.ts
-│   │   ├── matching.ts          # haversine + nearby drivers
-│   │   └── validators.ts        # zod schemas
-│   ├── hooks/ (useSocket, useRide)
-│   └── types/
+│   │   ├── prisma.js
+│   │   ├── auth.js
+│   │   ├── osrm.js              # route helper
+│   │   ├── geocode.js           # Nominatim helper
+│   │   ├── fare.js
+│   │   ├── matching.js          # haversine + nearby drivers
+│   │   └── validators.js        # zod schemas
+│   └── hooks/ (useSocket, useRide)
 ├── .env.example
 └── README.md
 ```
@@ -491,7 +505,7 @@ npm run dev
 # 5. Run socket server (terminal 2, from Phase 6)
 npm run dev:socket
 
-# Quality gate (lint + typecheck + tests)
+# Quality gate (lint + tests)
 npm run check
 ```
 
@@ -513,16 +527,17 @@ To put it online on AWS (one Lightsail server + Neon), follow [docs/DEPLOY.md](d
 
 ## 14. Build Plan (Week by Week)
 
-| Week | Goal | Outcome |
-|---|---|---|
-| **1** | Setup, Prisma schema, auth (rider/driver/admin roles) | Login works with roles |
-| **2** | Leaflet map, address search, OSRM route, fare estimate | Rider can see route + prices |
-| **3** | Create ride, driver online toggle, nearby matching, accept ride | Ride gets assigned |
-| **4** | Socket.IO live tracking, status updates, OTP start, complete | Full ride flow live |
-| **5** | Ratings, history, admin approval, polish UI, error handling | Feature complete |
-| **6** | Tests, deploy, README with screenshots / demo GIF, record a demo video | Interview-ready |
+| Week  | Goal                                                                   | Outcome                      |
+| ----- | ---------------------------------------------------------------------- | ---------------------------- |
+| **1** | Setup, Prisma schema, auth (rider/driver/admin roles)                  | Login works with roles       |
+| **2** | Leaflet map, address search, OSRM route, fare estimate                 | Rider can see route + prices |
+| **3** | Create ride, driver online toggle, nearby matching, accept ride        | Ride gets assigned           |
+| **4** | Socket.IO live tracking, status updates, OTP start, complete           | Full ride flow live          |
+| **5** | Ratings, history, admin approval, polish UI, error handling            | Feature complete             |
+| **6** | Tests, deploy, README with screenshots / demo GIF, record a demo video | Interview-ready              |
 
 ### MVP Checklist
+
 - [x] Register / login with roles
 - [x] Map with pickup + drop selection
 - [x] Fare estimate
@@ -536,19 +551,19 @@ To put it online on AWS (one Lightsail server + Neon), follow [docs/DEPLOY.md](d
 
 ## 15. What I Skipped and How I'd Scale It
 
-Knowing the *next step* impresses interviewers more than over-building.
+Knowing the _next step_ impresses interviewers more than over-building.
 
-| Simplified here | Production approach |
-|---|---|
-| Driver location in Postgres | **Redis GEO** (`GEOADD`/`GEOSEARCH`) for fast nearby search |
-| Haversine over all online drivers | PostGIS spatial index or **H3 / geohash** cells |
-| Single Socket.IO server | Multiple servers + **Redis adapter** |
-| Matching inside API request | **Queue (BullMQ / Kafka)** + dedicated matching service |
-| Cash / mock payments | Stripe / Razorpay with **webhooks + idempotency keys** |
-| Simple surge rule | Demand/supply per map cell, updated every minute |
-| Monolith | Split matching, payments, notifications into services |
-| Public OSRM / Nominatim | Self-hosted or Google/Mapbox for reliability and SLAs |
-| No push notifications | Firebase Cloud Messaging |
+| Simplified here                   | Production approach                                         |
+| --------------------------------- | ----------------------------------------------------------- |
+| Driver location in Postgres       | **Redis GEO** (`GEOADD`/`GEOSEARCH`) for fast nearby search |
+| Haversine over all online drivers | PostGIS spatial index or **H3 / geohash** cells             |
+| Single Socket.IO server           | Multiple servers + **Redis adapter**                        |
+| Matching inside API request       | **Queue (BullMQ / Kafka)** + dedicated matching service     |
+| Cash / mock payments              | Stripe / Razorpay with **webhooks + idempotency keys**      |
+| Simple surge rule                 | Demand/supply per map cell, updated every minute            |
+| Monolith                          | Split matching, payments, notifications into services       |
+| Public OSRM / Nominatim           | Self-hosted or Google/Mapbox for reliability and SLAs       |
+| No push notifications             | Firebase Cloud Messaging                                    |
 
 ---
 
@@ -587,7 +602,9 @@ Redis GEO for locations, Socket.IO with Redis adapter, queue-based matching, DB 
 ---
 
 ## Contributing
+
 Fork → branch → commit (Conventional Commits) → PR.
 
 ## License
+
 MIT © Your Name

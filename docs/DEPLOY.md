@@ -116,14 +116,14 @@ No phone handy? Open the driver in a second browser and fake its location (Chrom
 
 ## Troubleshooting
 
-| Symptom                                                         | Fix                                                                                                                             |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Script stops at `prisma migrate deploy`                         | `DIRECT_URL` must be the **non-pooled** Neon string. Fix it in `~/ridex/.env` and run `bash setup.sh` again.                    |
-| "did not answer yet" at the end                                 | Open port **443** (Step 4), then `sudo systemctl restart caddy`. Check `sudo journalctl -u caddy -n 30` for certificate errors. |
-| Build stops with "JavaScript heap out of memory" | Fixed in the script: it now adds 4 GB of swap, gives Node a bigger memory limit and skips the type check on the server (CI already does it). Download the script again with the same `curl -fsSLO ...` line, then `bash setup.sh`. Your settings in `.env` are kept. |
-| Login does nothing                                              | `NEXTAUTH_URL` in `.env` must be exactly the https address you open. Run `update.sh` after changing it.                         |
-| Rider shows "Updating every few seconds", never "Live tracking" | Run `pm2 status`. `ridex-socket` must be **online**. Try `pm2 logs ridex-socket`.                                               |
-| Driver never gets offers                                        | The driver must be online, approved, sharing location, within 5 km of the pickup, and on the vehicle type the rider picked.     |
+| Symptom                                                         | Fix                                                                                                                                                                                                         |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Script stops at `prisma migrate deploy`                         | `DIRECT_URL` must be the **non-pooled** Neon string. Fix it in `~/ridex/.env` and run `bash setup.sh` again.                                                                                                |
+| "did not answer yet" at the end                                 | Open port **443** (Step 4), then `sudo systemctl restart caddy`. Check `sudo journalctl -u caddy -n 30` for certificate errors.                                                                             |
+| Build stops with "JavaScript heap out of memory"                | Fixed in the script: it now adds 4 GB of swap and gives Node a bigger memory limit. Download the script again with the same `curl -fsSLO ...` line, then `bash setup.sh`. Your settings in `.env` are kept. |
+| Login does nothing                                              | `NEXTAUTH_URL` in `.env` must be exactly the https address you open. Run `update.sh` after changing it.                                                                                                     |
+| Rider shows "Updating every few seconds", never "Live tracking" | Run `pm2 status`. `ridex-socket` must be **online**. Try `pm2 logs ridex-socket`.                                                                                                                           |
+| Driver never gets offers                                        | The driver must be online, approved, sharing location, within 5 km of the pickup, and on the vehicle type the rider picked.                                                                                 |
 
 ---
 

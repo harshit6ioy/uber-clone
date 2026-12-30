@@ -15,8 +15,7 @@ module.exports = {
     {
       name: "ridex-socket", // Socket.IO live updates
       cwd: root,
-      script: "node_modules/tsx/dist/cli.mjs",
-      args: "socket-server/index.ts",
+      script: "socket-server/index.js",
       env: { NODE_ENV: "production", PORT: "4000" },
       max_memory_restart: "300M",
     },
