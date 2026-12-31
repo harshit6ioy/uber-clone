@@ -37,6 +37,10 @@ Next.js writes to the database **first**, then asks the socket server to tell
 the right people. If the socket server is down, nothing breaks: every screen
 also re-fetches (polls) every few seconds. Sockets just make it instant.
 
+On your own computer `npm run dev` starts both servers in one terminal
+(`scripts/dev.js`). They are still two separate programs, because Socket.IO
+needs a connection that stays open and hosts like Vercel don't support that.
+
 ## 3. How one API request flows
 
 Open `src/app/api/rides/[id]/accept/route.js`. Every route handler looks like this:

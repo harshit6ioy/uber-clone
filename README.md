@@ -493,17 +493,15 @@ cd ridex
 npm install
 
 # 2. Env
-cp .env.example .env     # set DATABASE_URL, DIRECT_URL, NEXTAUTH_SECRET, SEED_ADMIN_PASSWORD
+cp .env.example .env     # set DATABASE_URL, DIRECT_URL, NEXTAUTH_SECRET, SEED_ADMIN_PASSWORD,
+                         # SOCKET_JWT_SECRET, SOCKET_INTERNAL_SECRET
 
 # 3. Database (Prisma 7 does not seed automatically)
 npm run db:migrate
 npm run db:seed
 
-# 4. Run Next.js (terminal 1)
+# 4. Run the app: starts Next.js (:3000) and the socket server (:4000) together
 npm run dev
-
-# 5. Run socket server (terminal 2, from Phase 6)
-npm run dev:socket
 
 # Quality gate (lint + tests)
 npm run check

@@ -31,8 +31,9 @@ RideX is an educational Uber-like ride-booking app with three roles: **Rider**, 
 ## Commands
 
 ```bash
-npm run dev            # Next.js on :3000
-npm run dev:socket     # Socket.IO server on :4000
+npm run dev            # Next.js on :3000 + Socket.IO server on :4000 (scripts/dev.js)
+npm run dev:web        # only Next.js
+npm run dev:socket     # only the Socket.IO server
 npm run check          # lint + tests (must pass before any commit)
 npm run test           # vitest
 npm run db:migrate     # prisma migrate dev --name <change>

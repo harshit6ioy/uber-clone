@@ -697,6 +697,7 @@ ridex/
 │   ├── server.js                    # createSocketServer(): auth, rooms, location relay, /internal/emit, /health
 │   └── server.test.js               # in-process tests with a fake Prisma
 ├── scripts/
+│   ├── dev.js                       # `npm run dev`: starts Next.js + socket server together
 │   └── simulate-driver.js           # moves a fake driver along an OSRM route
 ├── src/
 │   ├── app/
@@ -777,7 +778,8 @@ ridex/
 
 ```json
 {
-  "dev": "next dev",
+  "dev": "node scripts/dev.js",
+  "dev:web": "next dev",
   "dev:socket": "node --watch socket-server/index.js",
   "build": "next build",
   "start": "next start",
