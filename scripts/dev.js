@@ -9,8 +9,7 @@ const socketEnv = { ...process.env };
 delete socketEnv.PORT;
 
 // Run both files with node directly (no shell), so it works the same on Windows.
-const start = (args, env = process.env) =>
-  spawn(process.execPath, args, { stdio: "inherit", env });
+const start = (args, env = process.env) => spawn(process.execPath, args, { stdio: "inherit", env });
 
 const web = start(["node_modules/next/dist/bin/next", "dev", ...process.argv.slice(2)]);
 const socket = start(["--watch", "socket-server/index.js"], socketEnv);
