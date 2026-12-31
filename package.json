@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/dev.js",
+    "dev:web": "next dev",
     "build": "next build",
     "vercel-build": "prisma migrate deploy && prisma db seed && next build",
     "start": "next start",

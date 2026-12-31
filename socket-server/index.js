@@ -3,7 +3,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { createSocketServer } from "./server.js";
 
-// Entry point: `npm run dev:socket` locally, `npm run start:socket` on Render.
+// Entry point: `npm run dev` starts it locally (with Next.js), `npm run start:socket` on Render.
 
 function required(name) {
   const value = process.env[name];
